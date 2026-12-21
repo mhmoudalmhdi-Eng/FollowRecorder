@@ -6,9 +6,11 @@ using Vortice.MediaFoundation;
 namespace FollowRecorder.Engine;
 
 /// <summary>Decodes a video on the graphics card, frame by frame or at any time position.</summary>
-sealed class VideoReader : IDisposable
+sealed class VideoReader : IFrameSource
 {
     private readonly Gpu gpu; private readonly IMFSourceReader reader; private ID3D11Texture2D picture;
+    /// <summary>Top-left of the real picture inside the decoded surface (4.0: decoders pad HEVC to 1088 rows).</summary>
+    private readonly int apertureX, apertureY;
     private IMFSample? next; private double nextTime = -1; private bool ended;
     public Size Size { get; }
     public ID2D1Bitmap1 Bitmap { get; private set; }
@@ -35,8 +37,26 @@ sealed class VideoReader : IDisposable
         {
             MediaFactory.MFGetAttributeSize(current, MediaTypeAttributeKeys.FrameSize, out uint w, out uint h).CheckError();
             Size = new Size((int)w, (int)h);
+            // 4.0 fix: the decoded surface may be larger than the picture (1920x1088 for 1080p HEVC 4:4:4).
+            // Using the whole surface stretched 8 padding rows into every frame (measured: 12 dB PSNR).
+            if (Aperture(current) is { } ap && ap.W > 0 && ap.H > 0 && ap.X + ap.W <= w && ap.Y + ap.H <= h)
+            { (apertureX, apertureY) = (ap.X, ap.Y); Size = new Size(ap.W, ap.H); }
         }
         picture = gpu.CreateTexture(Size.Width, Size.Height); Bitmap = gpu.Wrap(picture, false);
+    }
+
+    /// <summary>MF_MT_MINIMUM_DISPLAY_APERTURE (else the geometric aperture) as whole pixels.</summary>
+    private static (int X, int Y, int W, int H)? Aperture(IMFMediaType type)
+    {
+        foreach (var key in new[] { MediaTypeAttributeKeys.MinimumDisplayAperture, MediaTypeAttributeKeys.GeometricAperture })
+            try
+            {
+                var b = type.GetBlob(key);
+                if (b is not { Length: >= 16 }) continue;
+                return (BitConverter.ToInt16(b, 2), BitConverter.ToInt16(b, 6), BitConverter.ToInt32(b, 8), BitConverter.ToInt32(b, 12));
+            }
+            catch (SharpGen.Runtime.SharpGenException) { }
+        return null;
     }
 
     private bool Fetch()
@@ -66,7 +86,7 @@ sealed class VideoReader : IDisposable
                 Bitmap.Dispose(); picture.Dispose(); picture = gpu.CreateTexture(Size.Width, Size.Height, format: format); Bitmap = gpu.Wrap(picture, false);
             }
             using (gpu.Lock())
-                gpu.Context.CopySubresourceRegion(picture, 0, 0, 0, 0, texture, dxgi.SubresourceIndex, new Vortice.Mathematics.Box(0, 0, 0, Size.Width, Size.Height, 1));
+                gpu.Context.CopySubresourceRegion(picture, 0, 0, 0, 0, texture, dxgi.SubresourceIndex, new Vortice.Mathematics.Box(apertureX, apertureY, 0, apertureX + Size.Width, apertureY + Size.Height, 1));
         }
         else
         {

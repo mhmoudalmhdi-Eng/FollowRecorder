@@ -66,24 +66,37 @@ sealed class ScreenSource : IDisposable
         }
     }
 
+    /// <summary>
+    /// Performance-counter time (raw QPC ticks) when the picture now in <see cref="Texture"/> was shown
+    /// on the screen; 0 when unknown (GDI).
+    /// </summary>
+    public long LastPresentQpc { get; private set; }
+
     /// <summary>Fetch the newest desktop picture. Never throws for conditions that can heal.</summary>
-    public void Update()
+    public void Update() => Update(0);
+
+    /// <summary>
+    /// Fetch the newest desktop picture, waiting up to <paramref name="timeoutMs"/> for the screen to change.
+    /// Returns true when the picture changed (a mouse-only move is not a change: the cursor is kept apart).
+    /// </summary>
+    public bool Update(int timeoutMs)
     {
         if (duplication != null)
         {
-            var result = duplication.AcquireNextFrame(0, out var info, out var resource);
-            if (result.Code == unchecked((int)0x887A0027)) return; // nothing changed
+            var result = duplication.AcquireNextFrame((uint)Math.Max(0, timeoutMs), out var info, out var resource);
+            if (result.Code == unchecked((int)0x887A0027)) return false; // nothing changed
             if (result.Success && resource != null)
             {
+                bool changed = false;
                 using (resource)
                     if (info.LastPresentTime != 0 || !HasPicture)
                     {
                         using var texture = resource.QueryInterface<ID3D11Texture2D>();
                         using (gpu.Lock()) gpu.Context.CopyResource(picture, texture);
-                        HasPicture = true;
+                        HasPicture = true; changed = true; LastPresentQpc = info.LastPresentTime;
                     }
                 duplication.ReleaseFrame();
-                return;
+                return changed;
             }
             AppLog.Write($"Screen capture interrupted ({result.Code:X8}); reconnecting.");
             duplication.Dispose(); duplication = null;
@@ -92,10 +105,17 @@ sealed class ScreenSource : IDisposable
         if (allowDuplication && sinceLost.ElapsedMilliseconds >= nextRetry)
         {
             nextRetry = sinceLost.ElapsedMilliseconds + 250;
-            if (Connect()) { Update(); return; }
+            if (Connect()) return Update(0) || true; // a new connection always brings a fresh picture
         }
         // Only fall back when duplication is really unavailable, not during a short secure-desktop switch.
-        if (gdi || !HasPicture || sinceLost.ElapsedMilliseconds > 1500) CopyWithGdi();
+        if (gdi || !HasPicture || sinceLost.ElapsedMilliseconds > 1500)
+        {
+            // GDI cannot tell what changed: wait like duplication would, then take a picture (the master skips identical ones).
+            if (timeoutMs > 0) Thread.Sleep(Math.Min(timeoutMs, 16));
+            CopyWithGdi(); LastPresentQpc = 0; return true;
+        }
+        if (timeoutMs > 0) Thread.Sleep(Math.Min(timeoutMs, 16));
+        return false;
     }
 
     private void CopyWithGdi()

@@ -63,10 +63,22 @@ static class Recovery
             string target = Recorder.FreeName(e.Target); Recorder.FinalizeFile(e.Temp, target); End(e.Temp);
             AppLog.Write("Recovered " + Path.GetFileName(target)); return target;
         }
-        var project = RecordingProject.Load(e.Target); string screen = Path.Combine(e.Target, "screen.mp4");
-        double seconds = Recorder.FinalizeFile(e.Temp, screen);
-        if (seconds <= 0) seconds = MediaFile.Duration(screen);
-        project.ScreenFile = "screen.mp4"; project.Duration = seconds; project.Complete = true;
+        var project = RecordingProject.Load(e.Target);
+        double seconds;
+        if (ScreenMaster.IsMaster(e.Temp))
+        {
+            // 4.0: a master needs no repair; whatever reached the disk plays (a torn last record is skipped).
+            seconds = FrameSources.Duration(e.Temp) + 1.0 / Math.Max(1, project.Fps);
+            project.ScreenFile = Path.GetFileName(e.Temp);
+        }
+        else
+        {
+            string screen = Path.Combine(e.Target, "screen.mp4");
+            seconds = Recorder.FinalizeFile(e.Temp, screen);
+            if (seconds <= 0) seconds = MediaFile.Duration(screen);
+            project.ScreenFile = "screen.mp4";
+        }
+        project.Duration = seconds; project.Complete = true;
         project.Edit.Segments = [new Segment(0, seconds)]; project.Save(); End(e.Temp);
         AppLog.Write("Recovered project " + project.Name); return e.Target;
     }

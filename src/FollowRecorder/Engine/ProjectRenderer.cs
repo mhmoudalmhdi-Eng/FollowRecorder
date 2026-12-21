@@ -10,7 +10,7 @@ namespace FollowRecorder.Engine;
 sealed class ProjectRenderer : IDisposable
 {
     private readonly Gpu gpu; private readonly RecordingProject project;
-    private readonly VideoReader screen; private readonly VideoReader? webcam; private readonly CursorLibrary cursors; private readonly Compositor compositor;
+    private readonly IFrameSource screen; private readonly VideoReader? webcam; private readonly CursorLibrary cursors; private readonly Compositor compositor;
     private EditState edit; private EditList edits; private CameraPath camera; private string cameraKey;
     private readonly (int W, int H)? exactBaseSize;
     private SmoothCursorPath? smoothCursor;
@@ -23,7 +23,7 @@ sealed class ProjectRenderer : IDisposable
     {
         (this.gpu, this.project, this.edit, this.exactBaseSize) = (gpu, project, edit, exactBaseSize);
         edits = new EditList(edit.Segments, edit.Freezes);
-        screen = new VideoReader(gpu, project.PathOf(project.ScreenFile));
+        screen = FrameSources.Open(gpu, project.PathOf(project.ScreenFile)); // 4.0: lossless master (.frs) or a video
         if (project.WebcamFile != null && File.Exists(project.PathOf(project.WebcamFile)))
             try { webcam = new VideoReader(gpu, project.PathOf(project.WebcamFile)); } catch (Exception e) { AppLog.Write("Webcam track: " + e.Message); }
         cursors = new CursorLibrary(gpu, null); cursors.Load(project); compositor = new Compositor(gpu);

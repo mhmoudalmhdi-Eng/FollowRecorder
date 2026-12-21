@@ -25,11 +25,22 @@ static class Program
             switch (a[0])
             {
                 case "encode": Encode(dir); break;
+                case "fidelity": return Fidelity.Run(dir);
+                case "master": return Fidelity.Master(dir);
+                case "throughput": return Fidelity.Throughput(dir);
                 case "quality": Quality(dir); break;
                 case "hooks": Hooks(); break;
                 case "devices": Devices(dir); break;
                 case "record": Record(dir, a[2] == "project" ? RecordMode.Project : RecordMode.Video, int.Parse(a[3]), double.Parse(a[4]), int.Parse(a[5]), a.Contains("nodxgi"), a.Contains("sw"), a.Contains("pause"), a.Contains("all")); break;
                 case "edit": Edit(dir); break;
+                case "export": // export <project folder> <out.mp4> [ratio W:H] [short side]: a real project through the editor's renderer
+                    {
+                        var q = RecordingProject.Load(dir); var r = a.Length > 3 ? a[3].Split(':') : ["16", "9"];
+                        var watch = Stopwatch.StartNew();
+                        Exporter.Run(q, q.Edit, new ExportOptions(a[2], new(int.Parse(r[0]), int.Parse(r[1])), a.Length > 4 ? int.Parse(a[4]) : 1080, 60, VideoCodec.H264, 2), null, default);
+                        Console.WriteLine($"exported {a[2]} from {q.ScreenFile} ({q.Duration:0.00} s) in {watch.Elapsed.TotalSeconds:0.0} s");
+                        break;
+                    }
                 case "model": // downloads a speech model into FOLLOWRECORDER_HOME: model <folder> ggml-base.bin
                     var chosen = SpeechModels.Find(a[2]); var clock = System.Diagnostics.Stopwatch.StartNew(); double seen = 0;
                     SpeechModels.Download(chosen, new Progress<double>(v => seen = Math.Max(seen, v)), default).GetAwaiter().GetResult();

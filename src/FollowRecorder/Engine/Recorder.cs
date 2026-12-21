@@ -58,6 +58,10 @@ sealed class Recorder : IDisposable
     private readonly ConcurrentQueue<string> warnings = new();
     private Gpu? gpu; private ScreenSource? screen; private Compositor? compositor; private CursorLibrary? cursors;
     private VideoFileWriter? writer, camWriter; private TexturePool? pool, camPool; private Webcam? webcam;
+    /// <summary>4.0: the lossless screen master of a project (null in Video mode).</summary>
+    private MasterWriter? master;
+    /// <summary>Highest rate the master samples the screen at; frames are only written when the screen changed.</summary>
+    public const int MasterFps = 60;
     private AudioInput? mic, system; private InputHooks? hooks; private WavWriter? micWav, systemWav;
     private RecordingProject? project; private string temp = "";
     private volatile Exception? fatal;
@@ -167,17 +171,16 @@ sealed class Recorder : IDisposable
         if (region != null) SetCrop(RegionRect); // the on-screen frame shows the region from the start
         if (ProjectMode)
         {
-            // Full resolution of the monitor (or of the custom region); above 4096 pixels H.264 hardware encoders give up.
-            var (pw, ph) = region != null
-                ? VideoFormats.ProjectCaptureSize(region.W, region.H)
-                : VideoFormats.ProjectCaptureSize(opt.Monitor.Width, opt.Monitor.Height);
+            // 4.0: the exact pixels of the monitor (or of the custom region), 1:1 at any size: the
+            // lossless master has no encoder size limit, so a 5120x1440 screen is no longer reduced.
+            var (pw, ph) = region != null ? (region.W, region.H) : (opt.Monitor.Width, opt.Monitor.Height);
             output = new Size(pw, ph);
             Directory.CreateDirectory(opt.Target);
             project = new RecordingProject
             {
                 Folder = opt.Target, Name = Path.GetFileNameWithoutExtension(opt.Target),
                 Width = region?.W ?? opt.Monitor.Width, Height = region?.H ?? opt.Monitor.Height,
-                Fps = opt.Fps, ScreenFile = "screen.recording.mp4",
+                Fps = opt.Fps, ScreenFile = ScreenMaster.DefaultFileName,
                 MicFile = opt.UseMicrophone ? "microphone.wav" : null, SystemFile = opt.UseSystem ? "system.wav" : null
             };
             var e = project.Edit;
@@ -212,12 +215,18 @@ sealed class Recorder : IDisposable
         }
         AppLog.Write($"Capture {opt.Monitor.Width}x{opt.Monitor.Height} -> {output.Width}x{output.Height}@{opt.Fps}; mode={opt.Mode}, native={opt.NativePixels}, frame={opt.FrameScale:0.##}, studio={opt.Canvas.Background}, hardwareEncoderAllowed={opt.AllowHardwareEncoder}" + (region != null ? $", region={region.X},{region.Y} {region.W}x{region.H}" : ""));
         Recovery.Begin(temp, opt.Target, ProjectMode);
-        int recQuality = ProjectMode ? 2 : opt.Quality;
-        writer = VideoFileWriter.Create(gpu, temp, output.Width, output.Height, opt.Fps, opt.Codec,
-            VideoFileWriter.Bitrate(output.Width, output.Height, opt.Fps, opt.Codec, recQuality),
-            sound && !ProjectMode, fragmented: true, keyframeSeconds: ProjectMode ? 1 : VideoFormats.KeyframeSeconds(opt.Quality), opt.AllowHardwareEncoder, recQuality, realTime: true,
-            archival: opt.Mode == RecordMode.Project && opt.Codec == VideoCodec.Hevc444);
-        EncoderName = writer.Description;
+        if (ProjectMode)
+        {
+            master = new MasterWriter(gpu, temp, output.Width, output.Height);
+            EncoderName = master.Description;
+        }
+        else
+        {
+            writer = VideoFileWriter.Create(gpu, temp, output.Width, output.Height, opt.Fps, opt.Codec,
+                VideoFileWriter.Bitrate(output.Width, output.Height, opt.Fps, opt.Codec, opt.Quality),
+                sound, fragmented: true, keyframeSeconds: VideoFormats.KeyframeSeconds(opt.Quality), opt.AllowHardwareEncoder, opt.Quality, realTime: true);
+            EncoderName = writer.Description;
+        }
         pool = new TexturePool(gpu, output.Width, output.Height);
         if (opt.UseMicrophone) mic = new AudioInput(false, opt.MicrophoneId, clock);
         if (opt.UseSystem) system = new AudioInput(true, null, clock) { Offset = opt.SystemOffset };
@@ -282,7 +291,7 @@ sealed class Recorder : IDisposable
             if (mask != null) Watch(true);
             started = true; ApplyClock();
             writing.Start(); sound.Start(); events?.Start();
-            CaptureLoop(stop, queue, ref last);
+            if (ProjectMode) MasterLoop(stop, ref last); else CaptureLoop(stop, queue, ref last);
         }
         catch (Exception e) { fatal ??= e; AppLog.Write("Recording stopped by an error: " + e); }
         finally
@@ -403,6 +412,62 @@ sealed class Recorder : IDisposable
         }
     }
 
+    /// <summary>
+    /// 4.0 project capture, the way screen recorders like Camtasia do it: the exact pixels, 1:1, a frame
+    /// only when the screen changed (variable frame rate, up to <see cref="MasterFps"/>), stamped with
+    /// the moment Windows showed it. The cursor is not in the picture; it is recorded apart (SampleCursor).
+    /// </summary>
+    private void MasterLoop(CancellationToken stop, ref int last)
+    {
+        double gap = 1.0 / MasterFps, written = -1; bool pending = true, refusedLast = false; long diskCheck = Environment.TickCount64;
+        var area = region != null ? new Rectangle(region.X, region.Y, region.W, region.H) : new Rectangle(0, 0, opt.Monitor.Width, opt.Monitor.Height);
+        var crop = region != null ? RegionRect : new RectD(0, 0, opt.Monitor.Width, opt.Monitor.Height);
+        byte[] camPixels = []; long camSeen = 0; double camNext = 0;
+        SetCrop(crop);
+        while (!stop.IsCancellationRequested && fatal == null)
+        {
+            if (mask != null) Watch();
+            double now = clock.Seconds;
+            int wait = !clock.Running ? 15 : refusedLast ? 2 : pending ? (int)Math.Clamp(Math.Ceiling((written + gap - now) * 1000), 0, 15) : 15;
+            if (screen!.Update(wait)) pending = true;
+            if (mask != null) pending = true; // the visible part of the chosen program can change without a new desktop picture
+            if (!clock.Running) continue;     // paused, or waiting for the chosen program
+            now = clock.Seconds; last = Math.Max(last, (int)(now * opt.Fps));
+
+            if (Environment.TickCount64 - diskCheck > 5000)
+            {
+                diskCheck = Environment.TickCount64;
+                if (FreeSpace(temp) < 400_000_000) { warnings.Enqueue(Loc.T("The disk is almost full, so the recording was stopped and saved.", "أوشك القرص على الامتلاء، فأُوقف التسجيل وحُفظ.")); break; }
+            }
+            if (webcam != null && now >= camNext && webcam.CopyLatest(ref camPixels, ref camSeen)) { camNext = now + 1 / 31.0; WriteWebcam(camPixels, now); }
+            if (!pending || (written >= 0 && now - written < gap - 0.001)) continue;
+
+            // The moment the picture was really on the screen, not when this loop woke up.
+            double t = now;
+            if (screen.LastPresentQpc != 0)
+            {
+                double onScreen = clock.SecondsAt((long)(screen.LastPresentQpc * (10_000_000.0 / System.Diagnostics.Stopwatch.Frequency)));
+                if (onScreen <= now && onScreen > written) t = onScreen;
+            }
+            t = Math.Max(t, written + 0.0005);
+
+            TexturePool.Frame? composed = null; bool accepted;
+            if (mask != null)
+            {
+                // Recording one program: hide everything else in the master too.
+                composed = pool!.Rent();
+                if (composed == null) { refusedLast = true; continue; }
+                compositor!.Draw(composed.Target, output, new Scene { Screen = screen.Bitmap, ScreenSize = opt.Monitor.Size, Crop = crop, Visible = shown, Hide = opt.Hide });
+                accepted = master!.Submit(composed.Texture, new Rectangle(0, 0, output.Width, output.Height), t);
+                composed.Return();
+            }
+            else accepted = master!.Submit(screen.Texture, area, t);
+            refusedLast = !accepted;
+            if (accepted) { written = t; pending = false; }
+        }
+        last = Math.Max(last, (int)(clock.Seconds * opt.Fps));
+    }
+
     private Vortice.Direct2D1.ID2D1Bitmap? camBitmap; private bool camStarted;
     private void WriteWebcam(byte[] pixels, double t)
     {
@@ -517,8 +582,18 @@ sealed class Recorder : IDisposable
         bool noMic = mic?.Received == 0;
         CloseDevices();
         Exception? finishing = null;
-        try { writer!.Finish(); } catch (Exception e) { finishing = e; AppLog.Write("Completing the file failed: " + e.Message); }
-        writer!.Dispose(); writer = null;
+        if (master != null)
+        {
+            try { master.Finish(); } catch (Exception e) { finishing = e; AppLog.Write("Completing the screen master failed: " + e.Message); }
+            written = master.Written;
+            details = $"{EncoderName} · {CaptureName} · {master.Written} pictures written of {master.Submitted} sampled, {master.Refused} skipped while busy";
+            master.Dispose(); master = null;
+        }
+        else
+        {
+            try { writer!.Finish(); } catch (Exception e) { finishing = e; AppLog.Write("Completing the file failed: " + e.Message); }
+            writer!.Dispose(); writer = null;
+        }
         try { camWriter?.Finish(); } catch (Exception e) { AppLog.Write("Completing the webcam failed: " + e.Message); }
         camWriter?.Dispose(); camWriter = null;
         if (written == 0)
@@ -531,8 +606,8 @@ sealed class Recorder : IDisposable
         string path = opt.Target;
         if (ProjectMode)
         {
-            FinalizeFile(temp, Path.Combine(opt.Target, "screen.mp4"));
-            project!.ScreenFile = "screen.mp4"; project.Duration = duration; project.Complete = true;
+            // The master is already final: it is written in place and readable at every moment.
+            project!.ScreenFile = ScreenMaster.DefaultFileName; project.Duration = duration; project.Complete = true;
             project.Edit.Segments = [new Segment(0, duration)];
             // Click-zoom is off in a fixed custom region, so no click zooms are baked into its project.
             lock (zoomsByHand) project.Edit.Zooms = AutoZoom.Combine(region == null && opt.AutoZoom ? AutoZoom.FromClicks(project.Events.Clicks, duration, opt.ZoomFactor, opt.ZoomSeconds) : [], zoomsByHand, duration);
@@ -545,7 +620,7 @@ sealed class Recorder : IDisposable
         if (VideoFormats.ShouldWarnSkipped(Dropped, ticks)) warnings.Enqueue(Loc.T($"{Dropped} frames were skipped. If the video stutters, try 30 fps before reducing the resolution.",
             $"تم تخطي {Dropped} إطارًا. إذا كانت الحركة متقطعة، جرّب 30 إطارًا/ث قبل خفض الدقة."));
         long bytes = 0;
-        try { string savedFile = ProjectMode ? Path.Combine(opt.Target, "screen.mp4") : path; if (File.Exists(savedFile)) bytes = new FileInfo(savedFile).Length; } catch { }
+        try { string savedFile = ProjectMode ? Path.Combine(opt.Target, ScreenMaster.DefaultFileName) : path; if (File.Exists(savedFile)) bytes = new FileInfo(savedFile).Length; } catch { }
         AppLog.Write($"Saved '{Path.GetFileName(path)}' {duration:0.00}s {bytes / 1e6:0.00} MB {written}/{ticks} submitted frames, dropped {Dropped}, {details}{(warnings.IsEmpty ? "" : " | " + string.Join(" | ", warnings))}");
         return new RecordingResult(path, ProjectMode, duration, written, Dropped, details, warnings.IsEmpty ? null : string.Join("\n", warnings.Distinct()), bytes);
     }
@@ -585,7 +660,7 @@ sealed class Recorder : IDisposable
     /// <summary>Cancelled before anything was recorded: leave nothing behind.</summary>
     public void Discard()
     {
-        CloseDevices(); writer?.Dispose(); writer = null; camWriter?.Dispose(); camWriter = null;
+        CloseDevices(); master?.Dispose(); master = null; writer?.Dispose(); writer = null; camWriter?.Dispose(); camWriter = null;
         try
         {
             if (ProjectMode) { if (project != null && Directory.Exists(project.Folder)) Directory.Delete(project.Folder, true); }
@@ -597,7 +672,7 @@ sealed class Recorder : IDisposable
 
     public void Dispose()
     {
-        CloseDevices(); writer?.Dispose(); camWriter?.Dispose(); camBitmap?.Dispose(); watermarkBitmap?.Dispose(); pool?.Dispose(); camPool?.Dispose();
+        CloseDevices(); master?.Dispose(); writer?.Dispose(); camWriter?.Dispose(); camBitmap?.Dispose(); watermarkBitmap?.Dispose(); pool?.Dispose(); camPool?.Dispose();
         cursors?.Dispose(); compositor?.Dispose(); screen?.Dispose(); gpu?.Dispose();
     }
 }

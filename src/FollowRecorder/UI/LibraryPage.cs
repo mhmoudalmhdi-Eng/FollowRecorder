@@ -178,7 +178,7 @@ sealed class LibraryPage(MainWindow window)
         {
             _ = Task.Run(() =>
             {
-                try { double sec = MediaFile.Duration(i.Video); Durations[i.Video] = sec; return sec; }
+                try { double sec = FrameSources.Duration(i.Video); Durations[i.Video] = sec; return sec; }
                 catch { return -1.0; }
             }).ContinueWith(t =>
             {
@@ -198,6 +198,8 @@ sealed class LibraryPage(MainWindow window)
             {
                 string fileToCopy = i.Project ? i.Video : i.Path;
                 if (!File.Exists(fileToCopy)) return;
+                if (FollowCore.ScreenMaster.IsMaster(fileToCopy))
+                { window.Notice(Loc.T("This project keeps a lossless master. Export it to get an MP4 you can paste.", "هذا المشروع يحفظ نسخة أصلية بلا فقد. صدّره أولًا لتحصل على MP4 يمكن لصقه."), Ui.Red); return; }
                 var files = new StringCollection { fileToCopy };
                 Clipboard.SetFileDropList(files);
                 window.Notice(Loc.T("Video file copied to clipboard — paste anywhere.", "تم نسخ ملف الفيديو للحافظة — يمكنك لصقه في أي تطبيق."), Ui.Green);
@@ -357,10 +359,23 @@ sealed class LibraryPage(MainWindow window)
     {
         try
         {
+            if (FollowCore.ScreenMaster.IsMaster(path)) return MasterThumbnail(path);
             if (SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var item) != 0 || item.GetImage(new SIZE { W = 480, H = 480 }, 0x08, out var h) != 0) return null;
             try { var s = Imaging.CreateBitmapSourceFromHBitmap(h, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); s.Freeze(); return s; }
             finally { DeleteObject(h); }
         }
         catch { return null; }
+    }
+
+    /// <summary>4.0: Windows cannot preview a lossless screen master, so decode a picture from it.</summary>
+    private static ImageSource? MasterThumbnail(string path)
+    {
+        using var r = new FollowCore.ScreenMasterReader(path);
+        if (r.Entries.Count == 0) return null;
+        r.SeekTo(Math.Min(1.0, r.LastFrameTime), out _);
+        var full = BitmapSource.Create(r.Width, r.Height, 96, 96, PixelFormats.Bgr32, null, r.Pixels, r.Width * 4);
+        double k = Math.Min(1, 480.0 / Math.Max(r.Width, r.Height));
+        var small = new TransformedBitmap(full, new ScaleTransform(k, k)); small.Freeze();
+        return small;
     }
 }
