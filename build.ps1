@@ -4,6 +4,10 @@ Set-Location $PSScriptRoot
 $version = (Select-String -Path src\FollowRecorder\FollowRecorder.csproj -Pattern '<Version>(.+)</Version>').Matches[0].Groups[1].Value
 function Invoke-Step([string]$name, [scriptblock]$step) { Write-Host "== $name"; & $step; if ($LASTEXITCODE -ne 0) { throw "$name failed" } }
 
+# The version lives in the csproj only; the manifest must agree (it is checked, not guessed).
+$manifest = (Select-String -Path src\FollowRecorder\app.manifest -Pattern 'assemblyIdentity version="([^"]+)"').Matches[0].Groups[1].Value
+if ($manifest -ne "$version.0") { throw "app.manifest says $manifest, the csproj says $version" }
+
 Invoke-Step 'Core tests' { dotnet run --project tests\FollowCore.Tests -c Release }
 foreach ($old in 'publish', 'dist') { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
 Invoke-Step 'Publish' { dotnet publish src\FollowRecorder -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:DebugType=none -o publish -v q }
@@ -25,5 +29,13 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory("$PSScriptRoot\publish", "$PSScriptRoot\$zip")
 $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (Test-Path $inno) { Invoke-Step 'Installer' { & $inno /Q "/DVersion=$version" installer.iss } } else { Write-Host 'Inno Setup 6 not found: no installer.' }
+# Optional signing: set FOLLOWRECORDER_SIGN_THUMBPRINT to the thumbprint of your own code-signing
+# certificate (in the Windows certificate store). Without it the files are built unsigned.
+$thumb = $env:FOLLOWRECORDER_SIGN_THUMBPRINT
+if ($thumb) {
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+    if (-not $signtool) { throw 'signtool.exe not found (Windows SDK)' }
+    Get-ChildItem dist -Filter '*.exe' | ForEach-Object { Invoke-Step "Sign $($_.Name)" { & $signtool.FullName sign /sha1 $thumb /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName } }
+} else { Write-Host 'Not signed (FOLLOWRECORDER_SIGN_THUMBPRINT is not set).' }
 Get-ChildItem dist -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist\SHA256.txt -Encoding ascii
 Get-ChildItem dist | Format-Table Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } }
