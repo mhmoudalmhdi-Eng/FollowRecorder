@@ -354,6 +354,8 @@ sealed class MainWindow : Window
         var navColDock = new DockPanel { ClipToBounds = false };
         DockPanel.SetDock(storageCard, Dock.Bottom);
         navColDock.Children.Add(storageCard);
+        // 4.0: the old quality presets left the sidebar; output presets live in "More options".
+        presetsHead.Visibility = Visibility.Collapsed; presetsScroll.Visibility = Visibility.Collapsed;
         var sideTop = Ui.Stack(11, brandGrid, searchPill, navHost, presetsHead);
         sideTop.ClipToBounds = false;
         DockPanel.SetDock(sideTop, Dock.Top);

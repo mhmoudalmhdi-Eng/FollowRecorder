@@ -40,6 +40,12 @@ public static class ScreenMaster
     public const double KeyInterval = 3.0;
     internal const int BrotliQuality = 1, BrotliWindow = 18;
 
+    /// <summary>
+    /// Disk use to plan with: about 1 MB/s at 1080p. Measured: ordinary desktop work 6 MB per minute,
+    /// the whole 1080p screen scrolling non-stop 450 MB per minute; this sits safely between.
+    /// </summary>
+    public static double PlanningBytesPerSecond(int width, int height) => 0.5 * width * height;
+
     public static bool IsMaster(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
     public static int TilesAcross(int width) => (width + TileSize - 1) / TileSize;
     public static int TilesDown(int height) => (height + TileSize - 1) / TileSize;

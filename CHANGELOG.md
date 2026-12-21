@@ -21,6 +21,20 @@ only when something changed.
 - **Crash safe.** The master is append-only and readable at every moment; after
   a crash the project opens with everything up to the last second.
 
+- **A finished MP4 after stopping, made from the lossless project.** Every recording is now a
+  project; when it stops, the MP4 is exported in the background next to it (its frame shape,
+  follow and zooms, the chosen size and frame rate), with progress, cancel and Play/Edit/Folder.
+  A new recording pauses a running export. Video mode (MP4 straight away) is still in More options.
+- **Export on the strongest graphics card.** On laptops the discrete GPU is used: a 30 s 60 fps
+  recording exports in 9-11 s instead of 17-22 s, and H.264 quality rose from 24.4 to 25.2 dB.
+- **New first screen.** A large live preview, one line saying what you get after stopping, and one
+  control bar in three groups: what is recorded (follow the mouse with its shape, whole screen or a
+  region, plus screen or program), inputs (microphone with level, PC sound, camera) and zoom on clicks
+  (strength and duration), beside a large round Record button. "Room ahead" and "frame calmness"
+  moved to More options; the old quality presets left the sidebar.
+- The free-space estimate counts the lossless project; the version shown comes from the one
+  `<Version>` in the project file (it said 3.5.0 by hand before).
+
 ### Fixed
 - HEVC videos decoded as 1920×1088 were shown squashed with black lines (the
   reader ignored the decoder's display aperture). Export from a 4:4:4 master

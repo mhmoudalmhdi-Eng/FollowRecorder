@@ -5,7 +5,8 @@ namespace FollowRecorder;
 
 static class App
 {
-    public const string Version = "3.5.0";
+    /// <summary>The one version number lives in FollowRecorder.csproj (&lt;Version&gt;).</summary>
+    public static readonly string Version = typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?";
     public static MainWindow Window { get; private set; } = null!;
 
     [STAThread]

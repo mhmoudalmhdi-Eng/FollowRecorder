@@ -124,13 +124,12 @@ sealed class SettingsPage(MainWindow window)
         var current = S.Current;
         int fps = current.Fps;
         var codec = S.AllowHardwareEncoder || current.Codec == VideoCodec.Hevc444 ? current.Codec : VideoCodec.H264;
-        int quality = current.Mode == RecordMode.Project ? 2 : current.Quality;
+        int quality = current.Quality;
         System.Drawing.Size size;
         try
         {
             var m = Session.CaptureMonitor;
-            var (pw, ph) = FollowCore.VideoFormats.ProjectCaptureSize(m.Width, m.Height);
-            size = current.Mode == RecordMode.Project ? new System.Drawing.Size(pw, ph) : Session.OutputOn(m);
+            size = current.Mode == RecordMode.Project ? (Session.RegionOn(m) is { } r ? new System.Drawing.Size(r.W, r.H) : m.Size) : Session.OutputOn(m);
         }
         catch { size = new System.Drawing.Size(1920, 1080); }
         _ = Task.Run(() =>
@@ -141,6 +140,8 @@ sealed class SettingsPage(MainWindow window)
                 var root = Path.GetPathRoot(Path.GetFullPath(folder))!;
                 long free = new DriveInfo(root).AvailableFreeSpace;
                 double rate = VideoFileWriter.Bitrate(size.Width, size.Height, fps, codec, quality) / 8.0; // Peak-VBR mean; actual varies under the peak cap
+                // 4.0: a project keeps the lossless master and its sound tracks; the MP4 made from it is counted above.
+                if (current.Mode == RecordMode.Project) rate += FollowCore.ScreenMaster.PlanningBytesPerSecond(size.Width, size.Height) + 48_000 * 4 * 3;
                 double hours = free / Math.Max(1, rate) / 3600;
                 text = FormatFreeSpace(free, hours, shortForm);
             }
