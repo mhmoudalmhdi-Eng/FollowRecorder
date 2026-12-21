@@ -29,6 +29,11 @@ $zip = "dist\FollowRecorder-$version-Windows-x64.zip"
 Write-Host '== ZIP'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory("$PSScriptRoot\publish", "$PSScriptRoot\$zip")
+# The source as committed (git archive: no bin, obj, publish or dist). Uncommitted changes are not in it.
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    if (git status --porcelain) { Write-Host 'Warning: uncommitted changes are not in the source ZIP.' }
+    Invoke-Step 'Source ZIP' { git archive --format=zip --prefix="FollowRecorder-$version/" -o "dist\FollowRecorder-$version-source.zip" HEAD }
+} else { Write-Host 'git not found: no source ZIP.' }
 $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (Test-Path $inno) { Invoke-Step 'Installer' { & $inno /Q "/DVersion=$version" installer.iss } } else { Write-Host 'Inno Setup 6 not found: no installer.' }
 # Optional signing: set FOLLOWRECORDER_SIGN_THUMBPRINT to the thumbprint of your own code-signing

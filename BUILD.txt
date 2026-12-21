@@ -3,7 +3,7 @@ Follow Recorder 4.0.0 - build notes
 
 Needs: Windows 10/11 x64, .NET 10 SDK, Inno Setup 6 (only for the installer).
 
-Everything in one step (tests, publish, ZIP, installer, SHA256) into dist\:
+Everything in one step (tests, publish, portable ZIP, source ZIP, installer, SHA256) into dist\:
   powershell -ExecutionPolicy Bypass -File build.ps1
 The version is written once, in src\FollowRecorder\FollowRecorder.csproj (<Version>); app.manifest must
 say the same (build.ps1 checks). To sign, set FOLLOWRECORDER_SIGN_THUMBPRINT to your own code-signing
