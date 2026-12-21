@@ -21,9 +21,11 @@ sealed class MasterWriter : IDisposable
     private readonly bool[] busy = new bool[Slots];
     private readonly object gate = new();
     private readonly BlockingCollection<(int Slot, double T)> queue = new(Slots);
+    /// <summary>Read-back pictures waiting for the encoder, and the empty buffers; two so reading back and encoding overlap.</summary>
+    private readonly BlockingCollection<(byte[] Frame, double T)> ready = new(2);
+    private readonly BlockingCollection<byte[]> empty = new(2);
     private readonly ScreenMasterFileWriter file;
-    private readonly Thread worker;
-    private readonly byte[] frame;
+    private readonly Thread reader, worker;
     private volatile Exception? failure;
     private int submitted, refused, written;
     private long encodeTicks; private bool finished;
@@ -42,7 +44,7 @@ sealed class MasterWriter : IDisposable
     public MasterWriter(Gpu gpu, string path, int width, int height)
     {
         (this.gpu, this.width, this.height, Path) = (gpu, width, height, path);
-        frame = new byte[checked(width * height * 4)];
+        for (int i = 0; i < 2; i++) empty.Add(new byte[checked(width * height * 4)]);
         file = new ScreenMasterFileWriter(path, width, height);
         try
         {
@@ -50,8 +52,9 @@ sealed class MasterWriter : IDisposable
                 staging[i] = gpu.CreateTexture(width, height, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read);
         }
         catch { foreach (var s in staging) s?.Dispose(); file.Dispose(); throw; }
+        reader = new Thread(ReadBackLoop) { IsBackground = true, Name = "FollowRecorder.MasterRead", Priority = ThreadPriority.AboveNormal };
         worker = new Thread(Work) { IsBackground = true, Name = "FollowRecorder.Master", Priority = ThreadPriority.AboveNormal };
-        worker.Start();
+        reader.Start(); worker.Start();
         AppLog.Write($"Writer ready: {Description} -> {System.IO.Path.GetFileName(path)}");
     }
 
@@ -74,31 +77,46 @@ sealed class MasterWriter : IDisposable
         return true;
     }
 
-    private unsafe void Work()
+    /// <summary>Stage 1: GPU staging texture -> CPU buffer. Holds the staging slot until a buffer is free, so a slow encoder shows up as refused frames.</summary>
+    private void ReadBackLoop()
     {
-        long flushed = Environment.TickCount64;
         try
         {
             foreach (var (slot, t) in queue.GetConsumingEnumerable())
             {
+                byte[] frame;
                 try
                 {
-                    ReadBack(staging[slot]);
+                    frame = empty.Take();
+                    if (failure == null) ReadBack(staging[slot], frame);
                 }
                 finally { lock (gate) busy[slot] = false; }
+                ready.Add((frame, t));
+            }
+        }
+        catch (Exception e) { failure ??= e; AppLog.Write("Screen master read-back failed: " + e); foreach (var _ in queue.GetConsumingEnumerable()) { } }
+        finally { ready.CompleteAdding(); }
+    }
+
+    /// <summary>Stage 2: find the changed tiles, compress, append. Runs while stage 1 reads the next picture.</summary>
+    private void Work()
+    {
+        long flushed = Environment.TickCount64;
+        foreach (var (frame, t) in ready.GetConsumingEnumerable())
+        {
+            try
+            {
+                if (failure != null) continue; // drain so Finish completes
                 long t0 = Stopwatch.GetTimestamp();
                 if (file.Write(frame, t)) { Interlocked.Increment(ref written); encodeTicks += Stopwatch.GetTimestamp() - t0; }
                 if (Environment.TickCount64 - flushed > 1000) { file.Flush(); flushed = Environment.TickCount64; }
             }
-        }
-        catch (Exception e)
-        {
-            failure = e; AppLog.Write("Screen master failed: " + e);
-            foreach (var _ in queue.GetConsumingEnumerable()) { } // let Finish complete
+            catch (Exception e) { failure ??= e; AppLog.Write("Screen master failed: " + e); }
+            finally { empty.Add(frame); }
         }
     }
 
-    private unsafe void ReadBack(ID3D11Texture2D texture)
+    private unsafe void ReadBack(ID3D11Texture2D texture, byte[] frame)
     {
         int stride = width * 4;
         // Wait for the GPU copy without holding the shared context while it is still running.
@@ -129,7 +147,7 @@ sealed class MasterWriter : IDisposable
         if (finished) return;
         finished = true;
         queue.CompleteAdding();
-        if (!worker.Join(60_000)) throw new TimeoutException("The screen master writer stopped responding.");
+        if (!reader.Join(60_000) || !worker.Join(60_000)) throw new TimeoutException("The screen master writer stopped responding.");
         file.Dispose();
         AppLog.Write($"Screen master: {Written} records ({file.Keys} keys) of {Submitted} frames, {Refused} refused, {Bytes / 1e6:0.0} MB, {AverageEncodeMs:0.0} ms per record");
         if (failure != null) throw new IOException("The screen master could not be written: " + failure.Message, failure);
@@ -139,7 +157,7 @@ sealed class MasterWriter : IDisposable
     {
         try { Finish(); } catch (Exception e) { AppLog.Write("Screen master finish: " + e.Message); }
         foreach (var s in staging) s?.Dispose();
-        queue.Dispose();
+        queue.Dispose(); ready.Dispose(); empty.Dispose();
     }
 }
 
