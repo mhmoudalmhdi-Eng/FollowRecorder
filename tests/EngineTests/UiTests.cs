@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -103,7 +104,7 @@ static class UiTests
     public static int RunSession(string folder)
     {
         dir = folder; string recordings = Path.Combine(dir, "session"); if (Directory.Exists(recordings)) Directory.Delete(recordings, true); Directory.CreateDirectory(recordings);
-        Settings.Load(); var s = Settings.Now; s.Folder = recordings; s.Countdown = 1; s.Language = "ar"; Loc.Arabic = true; s.UseMicrophone = false; s.UseSystem = true; s.UseWebcam = false; s.OpenEditor = false;
+        Settings.Load(); var s = Settings.Now; s.Folder = recordings; s.Countdown = 1; s.Language = "ar"; Loc.Arabic = true; s.UseMicrophone = false; s.UseSystem = true; s.UseWebcam = false; s.OpenEditor = false; s.AutoMp4 = true;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; App.ApplyTheme(app); app.DispatcherUnhandledException += (_, e) => { Check(false, "interface error: " + e.Exception); e.Handled = true; };
         foreach (var mode in new[] { RecordMode.Video, RecordMode.Project })
         {
@@ -126,7 +127,22 @@ static class UiTests
             Private<Canvas>(draw, "canvas").Children.Add(new System.Windows.Shapes.Rectangle { Width = 200, Height = 120, Fill = Brushes.Lime }.With(r => { Canvas.SetLeft(r, (center.X - m.X) / k - 100); Canvas.SetTop(r, (center.Y - m.Y) / k - 60); }));
             Pump(.6); Shot(Application.Current.Windows.OfType<DrawBar>().First(), "drawbar"); draw.Freeze(true); Pump(.6); Check(draw.IsFrozen, $"{mode}: freeze"); w.Session.Run(Command.Screenshot); Pump(.3); draw.Close(); Pump(.5);
             w.Session.Run(Command.Record); for (int i = 0; i < 100 && w.Session.Busy; i++) Pump(.1); Pump(.2);
-            Check(saved != null && saved.Duration is > 5 and < 14 && saved.Warning == null, $"{mode}: saved {saved?.Duration:0.00}s {saved?.Details} {saved?.Warning} {error}"); Check(w.IsVisible, "main window is back"); Check(!w.Session.FrameShown, $"{mode}: frame goes with the recording"); if (saved is { IsProject: true }) Check(RecordingProject.Load(saved.Path).Edit.Zooms is [{ } z] && z.End - z.Start is > .6 and < 1.3, "zoom shortcut is on the timeline"); w.CloseForRebuild();
+            Check(saved != null && saved.Duration is > 5 and < 14 && saved.Warning == null, $"{mode}: saved {saved?.Duration:0.00}s {saved?.Details} {saved?.Warning} {error}"); Check(w.IsVisible, "main window is back"); Check(!w.Session.FrameShown, $"{mode}: frame goes with the recording"); if (saved is { IsProject: true }) Check(RecordingProject.Load(saved.Path).Edit.Zooms is [{ } z] && z.End - z.Start is > .6 and < 1.3, "zoom shortcut is on the timeline");
+            if (saved is { IsProject: true })
+            {
+                // 4.0: the finished MP4 appears next to the project by itself.
+                string mp4 = Path.Combine(recordings, Path.GetFileNameWithoutExtension(saved.Path) + ".mp4"); var made = Stopwatch.StartNew();
+                while (made.Elapsed.TotalSeconds < 120 && (!File.Exists(mp4) || Directory.GetFiles(recordings, "*.exporting.mp4").Length > 0)) Pump(.2);
+                Check(File.Exists(mp4), $"automatic MP4 made in {made.Elapsed.TotalSeconds:0.0} s");
+                if (File.Exists(mp4))
+                {
+                    double length = MediaFile.Duration(mp4); var (size, _) = MediaFile.VideoInfo(mp4); var c = s.Current;
+                    var want = AutoExport.OptionsFor(RecordingProject.Load(saved.Path), recordings, c.ShortSide, c.Fps, c.Codec, c.Quality);
+                    Check(Math.Abs(length - saved.Duration) < .2 && size.Width * want.Aspect.H == size.Height * want.Aspect.W, $"automatic MP4 {size.Width}x{size.Height} {length:0.00}s for a {saved.Duration:0.00}s recording, shape {want.Aspect}");
+                    Console.WriteLine("mp4 " + mp4);
+                }
+            }
+            w.CloseForRebuild();
             if (saved != null) Console.WriteLine("file " + saved.Path);
         }
         Check(Directory.GetFiles(Path.Combine(recordings, "Screenshots")).Length == 2, "screenshots taken while recording"); app.Shutdown(); return failed;

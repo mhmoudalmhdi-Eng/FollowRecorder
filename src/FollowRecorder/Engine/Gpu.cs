@@ -53,6 +53,24 @@ sealed class Gpu : IDisposable
 
     public static Gpu Default() => new(null);
 
+    /// <summary>
+    /// 4.0: the strongest graphics card (a laptop's discrete GPU rather than the integrated one), for work that
+    /// does not touch the screen, such as export. Falls back to the default card.
+    /// </summary>
+    public static Gpu Fastest()
+    {
+        try
+        {
+            using var dxgi = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+            using var six = dxgi.QueryInterfaceOrNull<IDXGIFactory6>();
+            if (six != null && six.EnumAdapterByGpuPreference(0, GpuPreference.HighPerformance, out IDXGIAdapter1? adapter).Success && adapter != null)
+                using (adapter)
+                    if ((adapter.Description1.Flags & AdapterFlags.Software) == 0) return new Gpu(adapter);
+        }
+        catch (Exception e) { AppLog.Write("Fastest graphics card: " + e.Message); }
+        return new Gpu(null);
+    }
+
     /// <summary>The card that drives this monitor: the only one that may duplicate it.</summary>
     public static Gpu ForMonitor(Rectangle monitor)
     {

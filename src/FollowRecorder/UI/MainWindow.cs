@@ -583,6 +583,7 @@ sealed class MainWindow : Window
         Hotkeys.Pressed += c => { if (!HotkeyBox.Listening) Session.Run(c); };
         RegisterKeys();
         Session.Saved += OnSaved;
+        Session.Changed += () => { if (Session.Busy) Exporter.Go.Reset(); else Exporter.Go.Set(); }; // a recording has the machine to itself
         Session.Failed += m => Notice(m, Ui.Red);
         AllowDrop = true;
         Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) OpenPath(files[0]); };
@@ -835,8 +836,55 @@ sealed class MainWindow : Window
         if (r.Warning != null) text += "\n" + r.Warning;
         var color = r.Warning == null ? Ui.Green : Ui.Amber;
         (string, Action) folder = (Loc.T("Folder", "المجلد"), () => Shell.Reveal(r.Path)), edit = (Loc.T("Edit", "تحرير"), () => OpenPath(r.Path));
-        if (r.IsProject) { Notice(text, color, edit, folder); if (Settings.Now.OpenEditor) OpenPath(r.Path); }
+        if (r.IsProject && Settings.Now.AutoMp4) _ = MakeMp4(r, r.Warning != null ? r.Warning : null);
+        else if (r.IsProject) Notice(text, color, edit, folder);
         else Notice(text, color, (Loc.T("Play", "تشغيل"), () => Shell.Open(r.Path)), edit, folder);
+        if (r.IsProject && Settings.Now.OpenEditor) OpenPath(r.Path);
+    }
+
+    /// <summary>Automatic MP4s are made one at a time, in the order the recordings finished.</summary>
+    private readonly SemaphoreSlim mp4Line = new(1, 1);
+
+    /// <summary>4.0: turn a just-recorded project into its finished MP4 in the background.</summary>
+    private async Task MakeMp4(RecordingResult r, string? warning)
+    {
+        string title = $"\u2066{Path.GetFileNameWithoutExtension(r.Path)}\u2069";
+        (string, Action) edit = (Loc.T("Edit", "تحرير"), () => OpenPath(r.Path));
+        using var cancel = new CancellationTokenSource();
+        (string, Action) stopIt = (Loc.T("Cancel", "إلغاء"), () => cancel.Cancel());
+        Notice(Loc.T("Saved. Making the MP4…", "تم الحفظ. جارٍ إخراج MP4…") + "  " + title + (warning != null ? "\n" + warning : ""), Ui.Accent, stopIt, edit);
+        await mp4Line.WaitAsync();
+        string? made = null;
+        try
+        {
+            var project = await Task.Run(() => FollowCore.RecordingProject.Load(r.Path));
+            var c = Settings.Now.Current;
+            var options = AutoExport.OptionsFor(project, Path.GetDirectoryName(r.Path.TrimEnd('\\', '/')) ?? Settings.Now.Folder, c.ShortSide, c.Fps, c.Codec, c.Quality);
+            var watch = System.Diagnostics.Stopwatch.StartNew(); long shown = 0;
+            var progress = new Progress<double>(v =>
+            {
+                if (cancel.IsCancellationRequested || watch.ElapsedMilliseconds - shown < 400) return; shown = watch.ElapsedMilliseconds;
+                string left = v > .03 ? "  ·  " + Loc.T($"{Ui.Time(watch.Elapsed.TotalSeconds * (1 - v) / v)} left", $"المتبقي {Ui.Time(watch.Elapsed.TotalSeconds * (1 - v) / v)}") : "";
+                string wait = Session.Busy ? "  ·  " + Loc.T("waiting for the recording to end", "ينتظر انتهاء التسجيل") : "";
+                Notice(Loc.T("Making the MP4… ", "جارٍ إخراج MP4… ") + $"\u2066{v * 100:0}%\u2069{left}{wait}  " + title, Ui.Accent, stopIt, edit);
+            });
+            await Task.Run(() => Exporter.Run(project, project.Edit, options, progress, cancel.Token, Settings.Now.AllowHardwareEncoder), cancel.Token);
+            made = options.Path;
+            long bytes = new FileInfo(made).Length;
+            RefreshSidebarStats(); if (page == 1) Go(1);
+            Notice(Loc.T("MP4 ready: ", "الفيديو جاهز: ") + $"\u2066{Path.GetFileName(made)}\u2069  ·  \u2066{Ui.Time(r.Duration)}  ·  {bytes / 1e6:0.0} MB\u2069" + (warning != null ? "\n" + warning : ""),
+                warning == null ? Ui.Green : Ui.Amber, (Loc.T("Play", "تشغيل"), () => Shell.Open(made)), edit, (Loc.T("Folder", "المجلد"), () => Shell.Reveal(made)));
+        }
+        catch (OperationCanceledException)
+        {
+            Notice(Loc.T("The MP4 was not made. The project is saved; export it from the editor when you like.", "لم يُصنع ملف MP4. المشروع محفوظ؛ صدّره من المحرر متى شئت.") + "  " + title, Ui.Amber, edit, (Loc.T("Folder", "المجلد"), () => Shell.Reveal(r.Path)));
+        }
+        catch (Exception e)
+        {
+            AppLog.Write("Automatic MP4 failed: " + e);
+            Notice(Loc.T("Could not make the MP4: ", "تعذّر إخراج MP4: ") + e.Message + "\n" + Loc.T("The recording is safe in its project; export it from the editor.", "التسجيل محفوظ في مشروعه؛ صدّره من المحرر."), Ui.Amber, edit, (Loc.T("Folder", "المجلد"), () => Shell.Reveal(r.Path)));
+        }
+        finally { mp4Line.Release(); }
     }
 
     private void CheckInterrupted()

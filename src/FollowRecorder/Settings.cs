@@ -10,7 +10,8 @@ namespace FollowRecorder;
 sealed class Profile
 {
     public string Name { get; set; } = "";
-    public RecordMode Mode { get; set; } = RecordMode.Video;
+    /// <summary>4.0: Project (lossless master + automatic MP4) for everyone; Video records an MP4 directly (More options).</summary>
+    public RecordMode Mode { get; set; } = RecordMode.Project;
     /// <summary>0:0 records the whole monitor without following.</summary>
     public int AspectW { get; set; } = 9;
     public int AspectH { get; set; } = 16;
@@ -107,7 +108,9 @@ sealed class Settings
     public string? WebcamLink { get; set; }
     public WebcamStyle Webcam { get; set; } = new();
     public int Countdown { get; set; } = 3;
-    public bool OpenEditor { get; set; } = true;
+    public bool OpenEditor { get; set; }
+    /// <summary>4.0: make the finished MP4 from each project right after stopping (in the background).</summary>
+    public bool AutoMp4 { get; set; } = true;
     /// <summary>Whether "More options" on the Record page was left open.</summary>
     public bool MoreOptionsOpen { get; set; }
     /// <summary>Whether the Aurora Glass sidebar is collapsed to its slim pill.</summary>
@@ -237,6 +240,17 @@ sealed class Settings
             Version = 37;
         }
         if (Version < 38) Version = 38; // 3.5.0: custom-region source added (UseCustomRegion/LastRegion default off/null); mouse-follow settings and presets untouched, nothing retuned
+        if (Version < 40)
+        {
+            // 4.0: every recording is a lossless project and the MP4 is made from it automatically, so the
+            // user still gets a finished video after stopping. Someone who already recorded projects keeps
+            // their editor choice; for everyone else the editor stays optional.
+            bool wasVideo = c.Mode == RecordMode.Video;
+            c.Mode = RecordMode.Project; foreach (var pr in Presets) pr.Mode = RecordMode.Project;
+            if (wasVideo) OpenEditor = false;
+            AutoMp4 = true;
+            Version = 40;
+        }
         c.ZoomSeconds = Math.Clamp(c.ZoomSeconds, 0.5, 6);
         DrawTextMode = Math.Clamp(DrawTextMode, 0, 3);
         DrawTextSize = FollowCore.TextNoteLogic.SnapFontSize(DrawTextSize);

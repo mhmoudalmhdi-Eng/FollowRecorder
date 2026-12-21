@@ -740,6 +740,12 @@ sealed record ExportOptions(string Path, AspectRatio Aspect, int ShortSide, int 
 
 static class Exporter
 {
+    /// <summary>
+    /// 4.0: cleared while a recording runs, so a background export (the automatic MP4) waits and the
+    /// recording keeps the whole machine. Set again when the recording ends.
+    /// </summary>
+    public static readonly ManualResetEventSlim Go = new(true);
+
     public static void Run(RecordingProject project, EditState state, ExportOptions options, IProgress<double>? progress, CancellationToken cancel, bool hardware = true)
     {
         var edit = state.Clone(); (edit.AspectW, edit.AspectH) = (options.Aspect.W, options.Aspect.H);
@@ -753,20 +759,22 @@ static class Exporter
             ? (size.Width, size.Height) : null;
         string temp = options.Path + ".exporting.mp4"; var watch = System.Diagnostics.Stopwatch.StartNew();
         double gain = SoundMix.LoudnessGain(project, edit, cancel);
-        bool keepTemp = false;
+        bool keepTemp = false; string gpuName = "";
         try
         {
-            using (var gpu = Gpu.Default())
+            using (var gpu = Gpu.Fastest())
             using (var renderer = new ProjectRenderer(gpu, project, edit, exactBase))
             using (var mix = new SoundMix(project, edit) { Gain = gain })
             using (var writer = VideoFileWriter.Create(gpu, temp, size.Width, size.Height, options.Fps, options.Codec,
                 VideoFileWriter.Bitrate(size.Width, size.Height, options.Fps, options.Codec, options.Quality), mix.HasSound, false, VideoFormats.KeyframeSeconds(options.Quality), hardware, options.Quality, realTime: false))
             using (var pool = new TexturePool(gpu, size.Width, size.Height))
             {
+                gpuName = gpu.AdapterName;
                 var block = new float[960 * 2]; long soundEnd = (long)(total / (double)options.Fps * AudioInput.Rate);
                 for (int i = 0; i < total; i++)
                 {
                     cancel.ThrowIfCancellationRequested();
+                    if (!Go.IsSet) Go.Wait(cancel);
                     double t = i / (double)options.Fps;
                     while (mix.HasSound && mix.Position < soundEnd && mix.Position / (double)AudioInput.Rate < t + 0.4)
                     {
@@ -792,7 +800,7 @@ static class Exporter
                     $"لم يُنتج التصدير أي عينات فيديو قابلة للتشغيل. احتفظ البرنامج بالملف المؤقت في {temp}."));
             }
             File.Move(temp, options.Path, true); progress?.Report(1);
-            AppLog.Write($"Exported '{System.IO.Path.GetFileName(options.Path)}' {size.Width}x{size.Height}@{options.Fps} {totalDuration:0.0}s in {watch.Elapsed.TotalSeconds:0.0}s, gain {20 * Math.Log10(gain):0.0} dB");
+            AppLog.Write($"Exported '{System.IO.Path.GetFileName(options.Path)}' {size.Width}x{size.Height}@{options.Fps} on {gpuName} {totalDuration:0.0}s in {watch.Elapsed.TotalSeconds:0.0}s, gain {20 * Math.Log10(gain):0.0} dB");
         }
         catch { if (!keepTemp) { try { File.Delete(temp); } catch { } } throw; }
     }
