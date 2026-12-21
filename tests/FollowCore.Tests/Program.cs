@@ -739,5 +739,74 @@ Check(VideoFormats.EncoderBitrate444(864, 1080, 30, 2) == VideoFormats.EncoderBi
         $"camera still rests with room ahead of the mouse: {frame.X + frame.W - 1500:0} px");
 }
 
+// ---------- 4.0 lossless screen master ----------
+{
+    string dir = Path.Combine(Path.GetTempPath(), "fr-master-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+    try
+    {
+        // Odd size so edge tiles are partial; 3 tiles across, 2 down.
+        const int w = 150, h = 100; var rnd = new Random(7);
+        byte[] Frame(int seed)
+        {
+            var f = new byte[w * h * 4]; var r = new Random(seed);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                int o = (y * w + x) * 4;
+                // Desktop-like: flat areas with fine detail and colour text in one corner.
+                bool detail = x > 90 && y > 50;
+                f[o] = (byte)(detail ? r.Next(256) : 240); f[o + 1] = (byte)(detail ? r.Next(256) : 240); f[o + 2] = (byte)(detail ? r.Next(256) : 245);
+                f[o + 3] = (byte)r.Next(256); // alpha is noise: it must never count as a change
+            }
+            return f;
+        }
+        var frames = new List<(double T, byte[] F)>();
+        var a = Frame(1); frames.Add((0.0, a));
+        var b = (byte[])a.Clone(); b[(10 * w + 10) * 4 + 2] ^= 0x55; frames.Add((0.5, b));               // one pixel in tile 0
+        var c = (byte[])b.Clone(); for (int i = 3; i < c.Length; i += 4) c[i] = 0; frames.Add((0.8, c)); // alpha only: no record
+        var d = Frame(2); frames.Add((3.9, d));                                                         // big change, key frame due
+        var e = (byte[])d.Clone(); e[(99 * w + 149) * 4] = 1; frames.Add((4.2, e));                    // last pixel of the last (partial) tile
+        string path = Path.Combine(dir, ScreenMaster.DefaultFileName);
+        var written = new List<bool>();
+        using (var wr = new ScreenMasterFileWriter(path, w, h)) foreach (var (t, f) in frames) written.Add(wr.Write(f, t));
+        Check(written.SequenceEqual([true, true, false, true, true]), "master writes only frames whose colours changed (alpha ignored)");
+        using (var rd = new ScreenMasterReader(path))
+        {
+            Check(rd.Width == w && rd.Height == h && rd.Entries.Count == 4, $"master indexes its records ({rd.Entries.Count})");
+            Check(rd.Entries[0].Key && !rd.Entries[1].Key && rd.Entries[1].Tiles == 1 && rd.Entries[2].Key, "first frame and the frame after 3 s are keys; a one-pixel change stores one tile");
+            bool Same(byte[] expect) { for (int i = 0; i < expect.Length; i += 4) if (rd.Pixels[i] != expect[i] || rd.Pixels[i + 1] != expect[i + 1] || rd.Pixels[i + 2] != expect[i + 2] || rd.Pixels[i + 3] != 255) return false; return true; }
+            rd.SeekTo(0.2, out var ch0); Check(Same(a) && ch0 == null, "master decodes the first frame bit-exact");
+            rd.SeekTo(0.6, out var ch1); Check(Same(b) && ch1 is [0], "forward seek applies only the changed tile");
+            Check(!rd.SeekTo(0.7, out _), "seeking within the same frame changes nothing");
+            rd.SeekTo(5.0, out _); Check(Same(e) && Math.Abs(rd.Time - 4.2) < 1e-6, "master decodes the last frame bit-exact, including the partial edge tile");
+            rd.SeekTo(0.5, out _); Check(Same(b), "backward seek returns to the exact earlier picture");
+            rd.SeekTo(-1, out _); Check(Same(a), "before the first record the first picture shows");
+        }
+        // A crash tears the last record: everything before it must still open.
+        long full = new FileInfo(path).Length;
+        using (var fs = new FileStream(path, FileMode.Open)) fs.SetLength(full - 5);
+        long lastGood;
+        using (var rd = new ScreenMasterReader(path))
+        {
+            rd.SeekTo(10, out _); Check(rd.Entries.Count == 3 && Same3(rd.Pixels, d), "a torn last record is dropped, the rest plays");
+            var last = rd.Entries[^1]; lastGood = last.Offset + ScreenMaster.RecordHeaderSize + last.PayloadLength / 2;
+        }
+        bool Same3(byte[] p, byte[] expect) { for (int i = 0; i < expect.Length; i += 4) if (p[i] != expect[i] || p[i + 1] != expect[i + 1] || p[i + 2] != expect[i + 2]) return false; return true; }
+        // A damaged byte inside the last complete record is caught by its CRC.
+        using (var fs = new FileStream(path, FileMode.Open)) { fs.Position = lastGood; int v = fs.ReadByte(); fs.Position = lastGood; fs.WriteByte((byte)(v ^ 0xFF)); }
+        using (var rd = new ScreenMasterReader(path)) Check(rd.Entries.Count == 2, "a damaged last record fails its CRC and is dropped");
+        // Desktop content compresses: a flat 1920x1080 frame with a text line is tiny.
+        {
+            var big = new byte[1920 * 1080 * 4]; for (int i = 0; i < big.Length; i += 4) { big[i] = 250; big[i + 1] = 250; big[i + 2] = 250; }
+            for (int x = 100; x < 900; x++) for (int y = 500; y < 512; y++) if ((x * 7 + y * 3) % 5 == 0) big[(y * 1920 + x) * 4 + 2] = 10;
+            var enc = new ScreenMasterEncoder(1920, 1080); var rec = enc.Encode(big, 0, true, out int tiles);
+            Check(rec != null && tiles == 30 * 17 && rec.Length < 40_000, $"a flat 1080p key frame is small ({rec?.Length} bytes, {tiles} tiles)");
+            Check(enc.Encode(big, 1, false, out _) == null, "an unchanged 1080p frame writes nothing");
+        }
+        Check(ScreenMaster.TileRect(5, 150, 100) == (128, 64, 22, 36) && ScreenMaster.IsMaster("x/screen.FRS") && !ScreenMaster.IsMaster("screen.mp4"), "tile geometry and file type");
+        Check(Crc32.Compute("123456789"u8) == 0xCBF43926, "CRC-32 check value");
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+}
+
 Console.WriteLine(failures == 0 ? $"ALL PASS ({passed} checks)" : $"{failures} FAILURES, {passed} passed");
 return failures;
