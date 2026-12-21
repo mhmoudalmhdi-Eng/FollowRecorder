@@ -130,6 +130,38 @@ static class Ffmpeg444
         catch { return false; }
     }
 
+    /// <summary>
+    /// Write the BT.709 limited-range colour description into an HEVC stream in place, without re-encoding
+    /// (FFmpeg hevc_metadata). Does nothing when FFmpeg is missing; the file is left as it was on any problem.
+    /// </summary>
+    public static bool TryTagHevc709(string path)
+    {
+        string? exe = FindExe();
+        if (exe == null || !File.Exists(path)) return false;
+        string temp = path + ".tag.mp4";
+        try
+        {
+            var psi = new ProcessStartInfo(exe)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
+                Arguments = $"-y -hide_banner -loglevel error -i \"{path}\" -map 0 -c copy -bsf:v hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0 \"{temp}\""
+            };
+            using var p = Process.Start(psi);
+            if (p == null) return false;
+            string err = p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(300_000) || p.ExitCode != 0 || !File.Exists(temp) || !VideoFileWriter.HasVideoSample(temp))
+            {
+                AppLog.Write($"HEVC colour description not added ({p.ExitCode}): {err}");
+                try { File.Delete(temp); } catch { }
+                return false;
+            }
+            File.Move(temp, path, true);
+            AppLog.Write("HEVC colour description (BT.709) written into the stream.");
+            return true;
+        }
+        catch (Exception e) { AppLog.Write("HEVC colour description: " + e.Message); try { File.Delete(temp); } catch { } return false; }
+    }
+
     public static bool TryRemux(string source, string target, out double duration)
     {
         duration = 0;

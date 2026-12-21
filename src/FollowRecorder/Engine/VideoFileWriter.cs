@@ -19,7 +19,12 @@ sealed class VideoFileWriter : IDisposable
         BPictures = new("8d390aac-dc5c-4200-b57f-814d04babab2"),
         // CODECAPI_AVEncCommonQualityVsSpeed (Windows SDK codecapi.h). The pre-3.2.0
         // GUID (ca37e2be...) was wrong, so QvS never reached the encoder.
-        QualityVsSpeed = new("98332df8-03cd-476b-89fa-3f9e442dec9f"), H264Cabac = new("ee6cad62-d305-4248-a50e-e1b255f7caf8");
+        QualityVsSpeed = new("98332df8-03cd-476b-89fa-3f9e442dec9f"), H264Cabac = new("ee6cad62-d305-4248-a50e-e1b255f7caf8"),
+        // 4.0: CODECAPI_AVEncVideoOutputColor* (codecapi.h). The HEVC encoders wrote no colour description
+        // into the stream (only the container had it), so ffmpeg-based players and uploads read the
+        // colours as BT.601 (red -22, green +20). These ask the encoder to write BT.709 limited range.
+        OutPrimaries = new("be95907c-9d04-4921-8985-a6d6d87d1a6c"), OutTransfer = new("4a7f884a-ea11-460d-bf57-b88bc75900de"),
+        OutMatrix = new("a9b90444-af40-4310-8fbe-ed6d933f892b"), OutRange = new("972835ed-87b5-4e95-9500-c73958566e54");
     private readonly IMFSinkWriter? writer;
     private readonly Ffmpeg444Writer? ff444;
     private readonly Gpu gpu;
@@ -64,17 +69,19 @@ sealed class VideoFileWriter : IDisposable
                 try { File.Delete(path); } catch { }
             }
         }
+        // 4.0: without FFmpeg, 4:4:4 falls back to H.264, not HEVC: H.264 is written crash-safe (fragmented)
+        // while recording and plays everywhere. The HEVC fallback lost the whole file on a crash.
         var fallbackChain = codec == VideoCodec.Hevc444
-            ? new[] { (VideoCodec.Hevc, true), (VideoCodec.H264, true), (VideoCodec.H264, false) }
+            ? new[] { (VideoCodec.H264, true), (VideoCodec.H264, false) }
             : new[] { (codec, true), (VideoCodec.H264, true), (VideoCodec.H264, false) }.Distinct().ToArray();
         foreach (var (c, hw) in fallbackChain)
         {
             if (hw && !allowHardware) continue;
             bool frag = fragmented && c != VideoCodec.Hevc; // Windows has no crash-safe container for HEVC
-            int rate = c == codec ? bitrate : (codec == VideoCodec.Hevc444 && c == VideoCodec.Hevc
-                ? VideoFormats.EncoderBitrate(width, height, fps, hevc: true, quality)
-                : (codec == VideoCodec.Hevc444 ? bitrate : (int)Math.Min(bitrate / 0.65, 50_000_000)));
-            int? peakOverride = c == codec ? maxBitrate : (maxBitrate is { } mp ? (codec == VideoCodec.Hevc444 ? mp : (int)Math.Min(mp / 0.65, 50_000_000)) : null);
+            int rate = c == codec ? bitrate
+                : codec == VideoCodec.Hevc444 ? VideoFormats.EncoderBitrate(width, height, fps, hevc: false, quality)
+                : (int)Math.Min(bitrate / 0.65, 50_000_000); // HEVC -> H.264 needs more bits for the same picture
+            int? peakOverride = c == codec ? maxBitrate : codec == VideoCodec.Hevc444 ? null : (maxBitrate is { } mp ? (int)Math.Min(mp / 0.65, 50_000_000) : null);
             try
             {
                 var w = new VideoFileWriter(gpu, path, width, height, fps, c, rate, withAudio, frag, keyframeSeconds, hw, quality, realTime, peakOverride);
@@ -103,10 +110,14 @@ sealed class VideoFileWriter : IDisposable
         Hardware = ff444.Hardware;
     }
 
+    /// <summary>The file a Media Foundation writer writes (null for the FFmpeg 4:4:4 writer).</summary>
+    private readonly string? file;
+
     private VideoFileWriter(Gpu gpu, string path, int width, int height, int fps, VideoCodec codec, int bitrate,
         bool withAudio, bool fragmented, double keyframeSeconds, bool hardware, int quality, bool realTime, int? maxBitrate)
     {
         MediaPlatform.Start();
+        file = path;
         this.gpu = gpu; meanBitrate = bitrate;
         peakBitrate = maxBitrate ?? VideoFormats.EncoderMaxBitrate(bitrate);
         (this.width, this.height, this.fps, Codec, Hardware) = (width, height, fps, codec, hardware);
@@ -166,9 +177,16 @@ sealed class VideoFileWriter : IDisposable
                 // (B=1) -> minimal Peak-VBR (B=0) -> encoder defaults with the
                 // output type's average bitrate. Each step is logged honestly.
                 bool tuned = false;
-                foreach (var (bPics, full) in new[] { (2u, true), (1u, false), (0u, false) })
+                foreach (var (bPics, full, colour) in new[] { (2u, true, true), (2u, true, false), (1u, false, true), (1u, false, false), (0u, false, true), (0u, false, false) })
                 {
-                    using var tuning = MediaFactory.MFCreateAttributes(full ? 7u : 5u);
+                    using var tuning = MediaFactory.MFCreateAttributes(full ? 11u : 9u);
+                    if (colour)
+                    {
+                        tuning.Set(OutPrimaries, 2u); // BT.709
+                        tuning.Set(OutTransfer, 5u);  // BT.709
+                        tuning.Set(OutMatrix, 1u);    // BT.709
+                        tuning.Set(OutRange, 2u);     // 16-235
+                    }
                     tuning.Set(RateControl, 1u); // PeakConstrainedVBR
                     tuning.Set(MeanBitrate, (uint)bitrate);
                     tuning.Set(MaxBitrate, peak);
@@ -183,12 +201,12 @@ sealed class VideoFileWriter : IDisposable
                     {
                         writer.SetInputMediaType(video, input, tuning);
                         AppLog.Write($"Encoder tuning requested: Peak-VBR Mean={bitrate / 1e6:0.00} Peak={peak / 1e6:0.00} Mbit/s, B={bPics}, GOP={gop}" +
-                            (full ? $", QvS={qvs} (correct GUID)" : "") + ". Encoder may clamp or ignore optional settings.");
+                            (full ? $", QvS={qvs} (correct GUID)" : "") + (colour ? ", BT.709 colour description" : "") + ". Encoder may clamp or ignore optional settings.");
                         tuned = true; break;
                     }
                     catch (SharpGen.Runtime.SharpGenException e)
                     {
-                        AppLog.Write($"Peak-VBR tuning B={bPics} refused: {e.Message}");
+                        AppLog.Write($"Peak-VBR tuning B={bPics}{(colour ? " with colour description" : "")} refused: {e.Message}");
                     }
                 }
                 if (!tuned)
@@ -300,7 +318,13 @@ sealed class VideoFileWriter : IDisposable
         if (finished) return;
         finished = true;
         if (ff444 != null) ff444.Finish();
-        else writer!.Finalize();
+        else
+        {
+            writer!.Finalize();
+            // 4.0: Windows' HEVC encoders leave the colour description out of the stream (the MP4 box has it).
+            // FFmpeg, when present, writes it into the stream too, losslessly.
+            if (Codec == VideoCodec.Hevc && file != null) Ffmpeg444.TryTagHevc709(file);
+        }
     }
 
     public void Dispose()

@@ -33,11 +33,11 @@ static class Program
                 case "devices": Devices(dir); break;
                 case "record": Record(dir, a[2] == "project" ? RecordMode.Project : RecordMode.Video, int.Parse(a[3]), double.Parse(a[4]), int.Parse(a[5]), a.Contains("nodxgi"), a.Contains("sw"), a.Contains("pause"), a.Contains("all")); break;
                 case "edit": Edit(dir); break;
-                case "export": // export <project folder> <out.mp4> [ratio W:H] [short side]: a real project through the editor's renderer
+                case "export": // export <project folder> <out.mp4> [ratio W:H] [short side] [H264|Hevc|Hevc444]: a real project through the editor's renderer
                     {
                         var q = RecordingProject.Load(dir); var r = a.Length > 3 ? a[3].Split(':') : ["16", "9"];
                         var watch = Stopwatch.StartNew();
-                        Exporter.Run(q, q.Edit, new ExportOptions(a[2], new(int.Parse(r[0]), int.Parse(r[1])), a.Length > 4 ? int.Parse(a[4]) : 1080, 60, VideoCodec.H264, 2), null, default);
+                        Exporter.Run(q, q.Edit, new ExportOptions(a[2], new(int.Parse(r[0]), int.Parse(r[1])), a.Length > 4 ? int.Parse(a[4]) : 1080, 60, a.Length > 5 ? Enum.Parse<VideoCodec>(a[5]) : VideoCodec.H264, 2), null, default);
                         Console.WriteLine($"exported {a[2]} from {q.ScreenFile} ({q.Duration:0.00} s) in {watch.Elapsed.TotalSeconds:0.0} s");
                         break;
                     }
