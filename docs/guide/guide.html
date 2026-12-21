@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>دليل استخدام Follow Recorder 1.6.0</title>
+<style>
+@page { size: A4; margin: 0 }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+:root { --ink: #1b2430; --dim: #5b6778; --line: #dfe4ec; --soft: #f4f6fa; --blue: #1f74e0; --red: #e03a4a }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+body { font: 12pt/1.75 "Dubai", "Segoe UI", sans-serif; color: var(--ink); background: #fff }
+.page { width: 210mm; height: 297mm; padding: 17mm 18mm 20mm; position: relative; overflow: hidden; page-break-after: always }
+.page:last-child { page-break-after: auto }
+.foot { position: absolute; inset: auto 18mm 9mm; display: flex; justify-content: space-between; font-size: 9pt; color: var(--dim); border-top: .3mm solid var(--line); padding-top: 2mm }
+h1 { font-size: 23pt; line-height: 1.3; font-weight: 700; margin-bottom: 2mm }
+h2 { font-size: 14pt; line-height: 1.4; font-weight: 700; margin: 5.5mm 0 1.5mm }
+.lead { color: var(--dim); font-size: 12pt; margin-bottom: 5mm; max-width: 165mm }
+p + p { margin-top: 2mm }
+b { font-weight: 700 }
+img { display: block; width: 100% }
+.shot { position: relative; border-radius: 3mm; background: #202020; box-shadow: 0 0 0 .25mm #c9d0db }
+.shot img { border-radius: 3mm }
+.mark { position: absolute; width: 5.8mm; height: 5.8mm; margin: -2.9mm 0 0 -2.9mm; border-radius: 50%; background: var(--red); color: #fff; font: 700 9.5pt/5.4mm "Dubai"; text-align: center; box-shadow: 0 0 0 .5mm #fff }
+ol.keys { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2.2mm 8mm; margin-top: 5mm }
+ol.keys.one { grid-template-columns: 1fr }
+ol.keys li { display: flex; gap: 3mm; line-height: 1.55; font-size: 11.5pt }
+ol.keys li > i { flex: none; width: 5.8mm; height: 5.8mm; margin-top: .7mm; border-radius: 50%; background: var(--red); color: #fff; font: 700 9.5pt/5.4mm "Dubai"; text-align: center }
+.steps { list-style: none; counter-reset: s }
+.steps li { counter-increment: s; position: relative; padding: 0 13mm 3.6mm 0 }
+.steps li::before { content: counter(s); position: absolute; right: 0; top: .2mm; width: 8.4mm; height: 8.4mm; border-radius: 50%; background: var(--blue); color: #fff; font: 700 13pt/7.8mm "Dubai"; text-align: center }
+.steps b:first-child { display: block; font-size: 13pt; line-height: 1.5 }
+.note { background: #eef5ff; border-radius: 2.5mm; padding: 3mm 4.5mm; margin-top: 4.5mm; font-size: 11.5pt; line-height: 1.65 }
+.note.warn { background: #fff4e2 }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 7mm }
+.side { display: grid; grid-template-columns: 1fr 62mm; gap: 8mm; align-items: start }
+ul { list-style: none }
+ul li { position: relative; padding-right: 5mm; margin-top: 1.6mm; line-height: 1.6 }
+ul li::before { content: ""; position: absolute; right: .6mm; top: 3mm; width: 1.7mm; height: 1.7mm; border-radius: 50%; background: var(--blue) }
+table { width: 100%; border-collapse: collapse; font-size: 11.5pt; line-height: 1.55 }
+th { text-align: right; font-weight: 700; color: var(--dim); font-size: 9.8pt; padding: 1.5mm 3mm; border-bottom: .4mm solid var(--ink) }
+td { padding: 1.75mm 3mm; border-bottom: .25mm solid var(--line); vertical-align: top }
+kbd { font: 700 9.6pt/1.5 "Segoe UI"; direction: ltr; unicode-bidi: isolate; display: inline-block; background: var(--soft); border: .25mm solid #cbd3df; border-radius: 1.2mm; padding: 0 1.8mm; white-space: nowrap }
+.l { direction: ltr; unicode-bidi: isolate; display: inline-block }
+.cap { font-size: 9.8pt; color: var(--dim); margin-top: 1.5mm; text-align: center }
+a { color: inherit; text-decoration: none }
+
+.cover { background: #171b23; color: #fff; padding: 24mm 18mm }
+.cover .brand { display: flex; align-items: center; gap: 5mm; font: 700 17pt "Dubai"; direction: ltr; justify-content: flex-end }
+.cover .brand img { width: 15mm }
+.cover h1 { font-size: 45pt; line-height: 1.2; margin: 21mm 0 4mm }
+.cover .lead { color: #bac4d3; font-size: 15.5pt; line-height: 1.6; max-width: none }
+.cover .art { position: absolute; left: 18mm; right: 18mm; bottom: 40mm; height: 113mm }
+.cover .art img { position: absolute; border-radius: 3mm; box-shadow: 0 0 0 .5mm #465064 }
+.cover .wide { width: 133mm !important; right: 0; bottom: 14mm }
+.cover .tall { width: 60mm !important; left: 0; bottom: 0 }
+.cover .end { position: absolute; bottom: 17mm; right: 18mm; left: 18mm; display: flex; justify-content: space-between; color: #bac4d3 }
+.toc a { display: flex; align-items: baseline; gap: 3mm; padding: 1.5mm 0; border-bottom: .25mm solid var(--line); font-size: 12pt }
+.toc span { flex: 1 } .toc em { font-style: normal; font-weight: 700; color: var(--blue) }
+</style>
+</head>
+<body>
+
+<section class="page cover">
+  <div class="brand"><span>Follow Recorder</span><img src="icon.png" alt=""></div>
+  <h1>دليل الاستخدام</h1>
+  <p class="lead">سجّل شاشتك، ويكون الفيديو جاهزًا للنشر فور الإيقاف.</p>
+  <div class="art"><img class="wide" src="youtube.jpg" alt="فيديو عرضي ليوتيوب"><img class="tall" src="reels.jpg" alt="فيديو طولي للريلز"></div>
+  <div class="end"><span>الإصدار 1.6.0</span><span>لأنظمة Windows 10 و Windows 11</span></div>
+</section>
+
+<section class="page" id="p2">
+  <h1>ما الذي يقدمه البرنامج؟</h1>
+  <p class="lead">Follow Recorder برنامج لتسجيل الشاشة وتحرير الفيديو، مصمم لمن يصنعون الشروحات والدروس.</p>
+  <ul>
+    <li><b>فيديو جاهز فورًا.</b> ابدأ، واشرح، وأوقف التسجيل، وستجد ملف MP4 جاهزًا للنشر: طوليًا أو عرضيًا أو مربعًا.</li>
+    <li><b>إطار يتبع الفأرة.</b> يبقى موضع العمل ظاهرًا وواضحًا حتى في الفيديو الطولي على الهاتف.</li>
+    <li><b>محرر عند الحاجة.</b> قص، وحذف تلقائي لفترات الصمت، وتكبير عند النقر، وترجمة مكتوبة على الفيديو.</li>
+    <li><b>أدوات للشرح.</b> الرسم على الشاشة أثناء التسجيل، وإظهار الاختصارات، وظهورك بالكاميرا داخل الفيديو.</li>
+    <li><b>خصوصية.</b> التسجيلات والترجمة تبقى على جهازك، ولا يُرسَل صوتك إلى أي مكان.</li>
+  </ul>
+  <h2 style="margin-top:10mm">المحتويات</h2>
+  <div class="toc">
+    <a href="#p3"><span>التثبيت وأول فيديو</span><em>3</em></a>
+    <a href="#p4"><span>شاشة التسجيل</span><em>4</em></a>
+    <a href="#p5"><span>تسجيل برنامج واحد</span><em>5</em></a>
+    <a href="#p6"><span>أثناء التسجيل</span><em>6</em></a>
+    <a href="#p7"><span>الرسم على الشاشة والكاميرا</span><em>7</em></a>
+    <a href="#p8"><span>التعرف على المحرر</span><em>8</em></a>
+    <a href="#p9"><span>الإطار والتكبير</span><em>9</em></a>
+    <a href="#p10"><span>القص وحذف الصمت</span><em>10</em></a>
+    <a href="#p11"><span>الترجمة</span><em>11</em></a>
+    <a href="#p12"><span>الشكل والصوت</span><em>12</em></a>
+    <a href="#p13"><span>التصدير والمكتبة</span><em>13</em></a>
+    <a href="#p14"><span>الاختصارات</span><em>14</em></a>
+    <a href="#p15"><span>حل المشكلات</span><em>15</em></a>
+  </div>
+</section>
+
+<section class="page" id="p3">
+  <h1>التثبيت وأول فيديو</h1>
+  <p class="lead">من التثبيت إلى أول فيديو جاهز للنشر في دقائق.</p>
+  <h2>التثبيت</h2>
+  <p>شغّل الملف <b class="l">FollowRecorder-1.6.0-Setup.exe</b> واتبع الخطوات. لا تحتاج إلى صلاحيات مدير الجهاز ولا إلى تثبيت أي برنامج آخر. يعمل على Windows 11 وعلى Windows 10 (إصدار 2004 أو أحدث) بنظام 64 بت.</p>
+  <div class="note warn"><b>إذا ظهرت رسالة زرقاء من ويندوز (SmartScreen):</b> تظهر لأن البرنامج جديد وغير موقّع رقميًا. تأكد أولًا أنك حصلت على الملف من البائع مباشرة، ثم اضغط <b class="l">More info</b> ثم <b class="l">Run anyway</b>.</div>
+  <h2 style="margin-top:8mm">أول فيديو في خمس خطوات</h2>
+  <ol class="steps" style="margin-top:3mm">
+    <li><b>اختر إعدادًا جاهزًا</b>من أعلى شاشة التسجيل: Reels للفيديو الطولي، أو YouTube للعرضي، أو «شرح تفصيلي» للبرامج ذات التفاصيل الدقيقة مثل البرامج الهندسية والجداول.</li>
+    <li><b>جرّب الميكروفون</b>اضغط «تجربة» وتكلم. إذا تحرك مؤشر المستوى فالصوت يعمل.</li>
+    <li><b>ابدأ التسجيل</b>اضغط «ابدأ التسجيل» أو <kbd>Ctrl + Alt + F10</kbd>، وانتظر العد التنازلي، ثم اشرح كالمعتاد.</li>
+    <li><b>أنهِ التسجيل</b>اضغط <kbd>Ctrl + Alt + F10</kbd> مرة أخرى. يُحفظ الفيديو تلقائيًا.</li>
+    <li><b>انشر الفيديو</b>اضغط «تشغيل» لتشاهده، أو «المجلد» لتجد الملف. وإذا أردت تعديله فاضغط «تحرير».</li>
+  </ol>
+  <div class="note">تُحفظ التسجيلات في مجلد <b class="l">Videos\Follow Recorder</b>، ويمكنك تغييره من «الإعدادات».</div>
+</section>
+
+<section class="page" id="p4">
+  <h1>شاشة التسجيل</h1>
+  <p class="lead">كل ما تحتاج إلى ضبطه قبل البدء في مكان واحد.</p>
+  <div class="shot" style="width:136mm;margin:0 auto"><img src="record.png" alt="شاشة التسجيل">
+    <div class="mark" style="left:34.1%;top:4.5%">1</div><div class="mark" style="left:66.4%;top:13%">2</div><div class="mark" style="left:71%;top:33.3%">3</div><div class="mark" style="left:70.2%;top:58.4%">4</div>
+    <div class="mark" style="left:33.8%;top:13%">5</div><div class="mark" style="left:1.6%;top:53.7%">6</div><div class="mark" style="left:66%;top:81.9%">7</div><div class="mark" style="left:25.4%;top:95.4%">8</div><div class="mark" style="left:2.3%;top:95.4%">9</div></div>
+  <ol class="keys">
+    <li><i>1</i><span><b>الإعدادات الجاهزة.</b> ضغطة واحدة تضبط كل شيء للمنصة التي تريدها.</span></li>
+    <li><i>2</i><span><b>شكل الفيديو.</b> طولي أو عرضي أو مربع، ومن «المزيد» أشكال أخرى والشاشة كاملة.</span></li>
+    <li><i>3</i><span><b>التكبير.</b> قوته، وعدد الثواني التي يبقاها بعد آخر نقرة.</span></li>
+    <li><i>4</i><span><b>الصوت.</b> الميكروفون وصوت الجهاز. اضغط «تجربة» وتكلم قبل أول تسجيل.</span></li>
+    <li><i>5</i><span><b>ما يُسجَّل.</b> الشاشة كاملة أو برنامج واحد، والإطار الأزرق يبيّن شكل الفيديو.</span></li>
+    <li><i>6</i><span><b>إخفاء ما عدا البرنامج.</b> يظهر عند اختيار برنامج، والتفاصيل في الصفحة التالية.</span></li>
+    <li><i>7</i><span><b>خيارات أكثر.</b> لا تحتاج إليها في معظم التسجيلات.</span></li>
+    <li><i>8</i><span><b>الاختصارات</b> التي تعمل أثناء التسجيل من أي برنامج.</span></li>
+    <li><i>9</i><span><b>بدء التسجيل.</b> وبجواره المدة التي تكفيها مساحة القرص.</span></li>
+  </ol>
+  <h2 style="margin-top:5mm">ماذا تجد في «خيارات أكثر»؟</h2>
+  <ul>
+    <li><b>طريقة التسجيل:</b> «فيديو جاهز» أو «مشروع»، والفرق بينهما في الصفحة التالية.</li>
+    <li><b>الصورة:</b> حجم الإطار وإظهاره، والدقة، وعدد الصور في الثانية، والجودة.</li>
+    <li><b>الفأرة ولوحة المفاتيح، وتفاصيل الصوت، والكاميرا.</b></li>
+    <li><b>حفظ كإعداد جاهز:</b> يحفظ كل اختياراتك باسم من عندك. لحذفه انقر عليه بالزر الأيمن.</li>
+  </ul>
+</section>
+
+<section class="page" id="p5">
+  <h1>تسجيل برنامج واحد</h1>
+  <p class="lead">سجّل برنامجًا بعينه، مثل Excel أو AutoCAD، ولن يظهر في الفيديو شيء آخر من شاشتك.</p>
+  <div class="side" style="grid-template-columns:1fr 80mm">
+    <ol class="steps">
+      <li><b>اضغط «تغيير المصدر»</b>في بطاقة «ما يُسجَّل» بشاشة التسجيل.</li>
+      <li><b>اختر البرنامج</b>تظهر صورة لكل برنامج مفتوح. اختره ثم اضغط «اختيار». ولتسجيل الشاشة كلها اختر «الشاشة كاملة».</li>
+      <li><b>اختر طريقة الإخفاء</b>تمويه أو تعتيم أو أسود.</li>
+    </ol>
+    <div class="shot"><img src="picker.png" alt="نافذة اختيار ما يُسجَّل"></div>
+  </div>
+  <h2>ما الذي يظهر في الفيديو؟</h2>
+  <ul>
+    <li><b>البرنامج كله:</b> نوافذه ونوافذ الحوار والقوائم، حتى إذا خرجت عن حدود نافذته.</li>
+    <li><b>أي نافذة أخرى فوقه</b> وما حوله من الشاشة يُخفى، مثل رسالة تصل أو برنامج محادثة.</li>
+    <li><b>مؤشر الفأرة</b> يختفي خارج البرنامج، ولا يُكبَّر الفيديو عند النقر هناك. والإطار يبقى داخل نافذة البرنامج.</li>
+  </ul>
+  <div class="shot" style="width:116mm;margin:4mm auto 0"><img src="app-video.jpg" alt="صورة من فيديو: نافذة أخرى مموهة فوق البرنامج"></div>
+  <p class="cap">صورة من فيديو حقيقي: الرسام هو البرنامج المختار، والمفكرة التي فوقه مموهة.</p>
+  <h2>إذا صغّرت البرنامج أو انتقلت إلى غيره</h2>
+  <p>يتوقف التسجيل مؤقتًا، ويُستأنف وحده عند عودتك، فلا يظهر في الفيديو ما فعلته في الأثناء، ويكتب شريط التحكم «بانتظار» واسم البرنامج. وإذا أردت أن يستمر التسجيل فاختر «إخفاء الشاشة».</p>
+  <div class="note"><b>هذا الملف فقط:</b> إذا فتحت أكثر من ملف في البرنامج نفسه، فعّل هذا الخيار في نافذة الاختيار ليظهر الملف المختار ونوافذ الحوار الخاصة به فقط.</div>
+</section>
+
+<section class="page" id="p6">
+  <h1>أثناء التسجيل</h1>
+  <h2 style="margin-top:3mm">اختر الطريقة المناسبة</h2>
+  <table>
+    <tr><th style="width:27%"></th><th>فيديو جاهز (الافتراضي)</th><th>مشروع — التعديل لاحقًا</th></tr>
+    <tr><td><b>ما الذي يُسجَّل؟</b></td><td>ما بداخل الإطار، ومعه التكبير</td><td>الشاشة كاملة، والصوت والفأرة والكاميرا كلٌّ على حدة</td></tr>
+    <tr><td><b>بعد الإيقاف</b></td><td>ملف MP4 جاهز فورًا</td><td>يُفتح المحرر ثم تصدّر</td></tr>
+    <tr><td><b>متى تختاره؟</b></td><td>في معظم الشروحات</td><td>إذا أردت حذف الصمت أو الترجمة أو أكثر من شكل من تسجيل واحد</td></tr>
+  </table>
+  <h2 style="margin-top:7mm">الإطار والتكبير</h2>
+  <ul>
+    <li><b>الإطار الأزرق</b> يبيّن ما يدخل في الفيديو. يظهر مع بدء التسجيل ويختفي مع إيقافه، ولا يظهر في الفيديو.</li>
+    <li><b>يبقى الإطار ثابتًا</b> ما دام المؤشر بداخله، ولا يتحرك إلا عندما يقترب المؤشر من حافته، فيتبعه بنعومة ويترك مسافة أمامه، ولا يهتز إذا ارتجفت اليد. تغيّر هذه المسافة من «المسافة أمام الفأرة» في «خيارات أكثر».</li>
+    <li><b>التكبير:</b> يقترب الفيديو عند النقر ثم يعود وحده، أو تحكم فيه بنفسك بـ <kbd>Ctrl + Alt + F9</kbd>.</li>
+  </ul>
+  <h2 style="margin-top:7mm">شريط التحكم</h2>
+  <p>يظهر شريط صغير على الشاشة طوال التسجيل، ولا يظهر في الفيديو. يمكنك سحبه إلى أي مكان.</p>
+  <div style="width:140mm;margin:7mm auto 0;position:relative"><img src="minibar.png" alt="شريط التحكم">
+    <div class="mark" style="left:85.9%;top:0">1</div><div class="mark" style="left:70%;top:0">2</div><div class="mark" style="left:56.5%;top:0">3</div><div class="mark" style="left:46.4%;top:0">4</div><div class="mark" style="left:36.3%;top:0">5</div><div class="mark" style="left:26.1%;top:0">6</div><div class="mark" style="left:16%;top:0">7</div><div class="mark" style="left:5.9%;top:0">8</div></div>
+  <ol class="keys" style="margin-top:6mm">
+    <li><i>1</i><span>مدة التسجيل وطريقته</span></li><li><i>2</i><span>مستوى الصوت</span></li>
+    <li><i>3</i><span>إيقاف مؤقت / استئناف</span></li><li><i>4</i><span>تقريب / إبعاد</span></li>
+    <li><i>5</i><span>إظهار الإطار أو إخفاؤه</span></li><li><i>6</i><span>الرسم على الشاشة</span></li>
+    <li><i>7</i><span>لقطة شاشة</span></li><li><i>8</i><span>إنهاء وحفظ</span></li>
+  </ol>
+  <h2 style="margin-top:9mm">نصائح لتسجيل أفضل</h2>
+  <ul>
+    <li>راقب مستوى الصوت في أول ثوانٍ، لتتأكد أن الميكروفون يعمل.</li>
+    <li>إذا أخطأت فاصمت لحظة ثم أعد الجملة، واحذف المقطع الخاطئ من المحرر.</li>
+  </ul>
+</section>
+
+<section class="page" id="p7">
+  <h1>الرسم على الشاشة والكاميرا</h1>
+  <p class="lead">أشِر إلى الجزء المهم وأنت تشرح، واجعل المشاهد يراك.</p>
+  <h2>الرسم أثناء التسجيل</h2>
+  <p>اضغط <kbd>Ctrl + Alt + D</kbd> أو زر القلم في شريط التحكم. ما ترسمه يظهر في الفيديو، ومعه شريط الأدوات، ليعرف المشاهد من أين تختار الأداة. يمكنك سحب الشريط إلى أي مكان.</p>
+  <div style="width:104mm;margin:8mm auto 0;position:relative"><img src="drawbar.png" alt="شريط أدوات الرسم">
+    <div class="mark" style="left:92.5%;top:0">1</div><div class="mark" style="left:82.4%;top:0">2</div><div class="mark" style="left:72.3%;top:0">3</div><div class="mark" style="left:62.1%;top:0">4</div><div class="mark" style="left:52%;top:0">5</div><div class="mark" style="left:37.9%;top:0">8</div><div class="mark" style="left:27.7%;top:0">9</div><div class="mark" style="left:17.6%;top:0">10</div><div class="mark" style="left:7.5%;top:0">11</div><div class="mark" style="left:67.2%;top:100%">6</div><div class="mark" style="left:17.6%;top:100%">7</div></div>
+  <ol class="keys" style="margin-top:8mm">
+    <li><i>1</i><span>قلم حر &nbsp;<kbd>1</kbd></span></li><li><i>2</i><span>قلم تظليل &nbsp;<kbd>2</kbd></span></li>
+    <li><i>3</i><span>سهم &nbsp;<kbd>3</kbd></span></li><li><i>4</i><span>مستطيل &nbsp;<kbd>4</kbd></span></li>
+    <li><i>5</i><span>دائرة &nbsp;<kbd>5</kbd></span></li><li><i>6</i><span>اللون</span></li>
+    <li><i>7</i><span>سُمك الخط</span></li><li><i>8</i><span>تثبيت الصورة &nbsp;<kbd>F</kbd></span></li>
+    <li><i>9</i><span>تراجع &nbsp;<kbd>Ctrl + Z</kbd></span></li><li><i>10</i><span>مسح الكل &nbsp;<kbd>Delete</kbd></span></li>
+    <li><i>11</i><span>إنهاء الرسم &nbsp;<kbd>Esc</kbd></span></li>
+  </ol>
+  <div class="note"><b>تثبيت الصورة</b> يجمّد ما تراه على الشاشة لترسم عليه بهدوء، وهو مفيد عند شرح مشهد متحرك أو قائمة تختفي بسرعة.</div>
+  <h2 style="margin-top:9mm">الظهور بالكاميرا</h2>
+  <div class="side" style="grid-template-columns:1fr 46mm">
+    <ul>
+      <li>في شاشة التسجيل افتح «خيارات أكثر»، وفعّل «ظهوري في الفيديو»، واختر الكاميرا.</li>
+      <li>اختر الشكل: دائرة، أو مستطيل بحواف ناعمة، أو مربع.</li>
+      <li>في وضع «مشروع» تُسجَّل الكاميرا في ملف مستقل، فيمكنك تغيير مكانها وحجمها أو إخفاءها بعد التسجيل.</li>
+    </ul>
+    <div><img src="camera.jpg" alt="الكاميرا داخل دائرة" style="border-radius:3mm"></div>
+  </div>
+</section>
+
+<section class="page" id="p8">
+  <h1>التعرف على المحرر</h1>
+  <p class="lead">يُفتح تلقائيًا بعد تسجيل مشروع، أو من زر «تحرير» في المكتبة.</p>
+  <div class="shot"><img src="editor-frame.png" alt="نافذة المحرر">
+    <div class="mark" style="left:29.6%;top:7%">1</div><div class="mark" style="left:0;top:10.8%">2</div><div class="mark" style="left:93%;top:78%">3</div><div class="mark" style="left:100%;top:86.5%">4</div><div class="mark" style="left:100%;top:92.2%">5</div><div class="mark" style="left:100%;top:98%">6</div><div class="mark" style="left:12.4%;top:0">7</div><div class="mark" style="left:0;top:3.4%">8</div></div>
+  <ol class="keys">
+    <li><i>1</i><span><b>المعاينة.</b> ترى الفيديو كما سيخرج تمامًا. الخط المتقطع إرشادي ولا يظهر في الفيديو.</span></li>
+    <li><i>2</i><span><b>أقسام التعديل.</b> الإطار، والتكبير، والقص، والترجمة، والشكل، والصوت.</span></li>
+    <li><i>3</i><span><b>التشغيل والقص.</b> تشغيل، وتقسيم، وحذف.</span></li>
+    <li><i>4</i><span><b>مسار الصوت.</b> الأجزاء الزرقاء هي ما سيبقى في الفيديو.</span></li>
+    <li><i>5</i><span><b>مسار التكبير</b> باللون البنفسجي. انقر نقرًا مزدوجًا لإضافة تكبير.</span></li>
+    <li><i>6</i><span><b>مسار الترجمة</b> باللون الأخضر.</span></li>
+    <li><i>7</i><span><b>تراجع وإعادة.</b> جرّب بحرية، فكل خطوة يمكن التراجع عنها.</span></li>
+    <li><i>8</i><span><b>تصدير</b> الفيديو النهائي.</span></li>
+  </ol>
+  <div class="note"><b>لا تخشَ التجربة:</b> لا يغيّر المحرر التسجيل الأصلي أبدًا، ويُحفظ عملك تلقائيًا. ويمكنك أيضًا سحب أي فيديو موجود لديك إلى نافذة المكتبة لتحريره.</div>
+</section>
+
+<section class="page" id="p9">
+  <h1>الإطار والتكبير</h1>
+  <p class="lead">اجعل المشاهد يرى الجزء المهم بوضوح، حتى على شاشة الهاتف.</p>
+  <div class="side">
+    <div>
+      <h2 style="margin-top:0">الإطار</h2>
+      <ul>
+        <li><b>شكل الفيديو:</b> <span class="l">9:16</span> للريلز، و<span class="l">16:9</span> ليوتيوب، و<span class="l">1:1</span> و<span class="l">4:5</span> للمنشورات، و<span class="l">4:3</span> و<span class="l">21:9</span> للعروض.</li>
+        <li><b>حجم الإطار:</b> كلما صغر الإطار بدا المحتوى أقرب وأكبر.</li>
+        <li><b>تتبع الفأرة:</b> يتحرك الإطار عندما تقترب الفأرة من حافته. أوقفه إذا أردت إطارًا ثابتًا.</li>
+        <li><b>نعومة الحركة:</b> زدها إذا كان الاقتراب والابتعاد سريعين.</li>
+        <li><b>المسافة أمام الفأرة:</b> الجزء من الإطار الذي يبقى أمام الفأرة وهي تتحرك.</li>
+        <li><b>عرض الشاشة كاملة:</b> لترى موضع الإطار من الشاشة الأصلية.</li>
+      </ul>
+      <div class="note"><b>المنطقة الآمنة للريلز</b> خط متقطع يبيّن الجزء الذي لا تغطيه أزرار التطبيق. أبقِ المعلومات المهمة داخله.</div>
+    </div>
+    <div class="shot"><img src="panel-frame.png" alt="قسم الإطار"></div>
+  </div>
+  <div class="side" style="margin-top:11mm">
+    <div>
+      <h2 style="margin-top:0">التكبير</h2>
+      <ul>
+        <li><b>تلقائي:</b> اختر القوة والمدة بالثواني، ثم اضغط «تكبير عند كل النقرات».</li>
+        <li><b>يدوي:</b> ضع الخط الأحمر في اللحظة المطلوبة واضغط «تكبير عند الخط الأحمر».</li>
+        <li><b>تعديل المدة:</b> اسحب طرفي الشريط البنفسجي، أو اسحبه كله لنقله.</li>
+        <li><b>مكان ثابت:</b> بدلًا من تتبع الفأرة، اسحب على الصورة لاختيار الجزء الظاهر.</li>
+        <li><b>القوة:</b> من <span class="l">×1.5</span> إلى <span class="l">×2</span> تناسب معظم الشروحات.</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="panel-zoom.png" alt="قسم التكبير"></div>
+  </div>
+</section>
+
+<section class="page" id="p10">
+  <h1>القص وحذف الصمت</h1>
+  <p class="lead">أسرع طريقة لجعل الشرح مركّزًا.</p>
+  <div class="side">
+    <div>
+      <h2 style="margin-top:0">حذف الصمت بضغطة واحدة</h2>
+      <ol class="steps" style="margin-top:3mm">
+        <li><b>حدد المدة</b>اختر طول الصمت الذي تريد حذفه، مثل 0.7 ثانية. يخبرك البرنامج بالوقت الذي ستوفره.</li>
+        <li><b>احذف</b>اضغط «حذف فترات الصمت».</li>
+        <li><b>راجع</b>شغّل الفيديو واستمع. إذا بدا الكلام متلاحقًا، تراجع بـ <kbd>Ctrl + Z</kbd> واختر مدة أطول.</li>
+      </ol>
+      <h2>القص اليدوي</h2>
+      <ul>
+        <li>ضع الخط الأحمر قبل المقطع غير المطلوب واضغط <kbd>S</kbd>، ثم بعده واضغط <kbd>S</kbd> مرة أخرى.</li>
+        <li>انقر على الجزء واضغط <kbd>Delete</kbd>.</li>
+        <li>اسحب طرف أي جزء لتقصيره أو إطالته.</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="panel-cuts.png" alt="قسم القص"></div>
+  </div>
+  <h2 style="margin-top:10mm">بعد القص</h2>
+  <div class="shot"><img src="timeline-cuts.png" alt="الشريط الزمني بعد حذف الصمت"></div>
+  <p class="cap">الفراغات بين الأجزاء الزرقاء هي ما حُذف، ولن تظهر في الفيديو.</p>
+  <div class="note"><b>لا يضيع شيء:</b> ما حُذف يبقى محفوظًا في المشروع. اسحب طرف الجزء لاستعادة بعضه، أو اضغط «استعادة كل ما قُصّ».</div>
+</section>
+
+<section class="page" id="p11">
+  <h1>الترجمة</h1>
+  <p class="lead">يكتب البرنامج ما تقوله ويعرضه على الفيديو في وقته. كثير من المشاهدين يتابعون دون صوت.</p>
+  <div class="side">
+    <div>
+      <ol class="steps">
+        <li><b>اختر اللغة والدقة</b>ابدأ بـ«الأدق» للكلام العربي.</li>
+        <li><b>أنشئ الترجمة</b>في أول مرة يُنزَّل ملف التعرف على الكلام من الإنترنت مرة واحدة، وبعدها تعمل الترجمة دون إنترنت.</li>
+        <li><b>راجع النص</b>صحّح أي كلمة مباشرة في القائمة. انقر على الوقت للانتقال إلى الجملة.</li>
+        <li><b>اضبط الشكل</b>الحجم واللون والموضع الرأسي والخلفية الداكنة.</li>
+      </ol>
+      <h2>أحجام ملفات التعرف على الكلام</h2>
+      <table>
+        <tr><th>الاختيار</th><th>حجم التنزيل</th><th>يناسب</th></tr>
+        <tr><td><b>الأدق</b></td><td>547 ميجابايت</td><td>العربية، والنتيجة النهائية</td></tr>
+        <tr><td><b>متوسط</b></td><td>466 ميجابايت</td><td>حل وسط</td></tr>
+        <tr><td><b>الأسرع</b></td><td>142 ميجابايت</td><td>الأجهزة الضعيفة والتجربة</td></tr>
+      </table>
+    </div>
+    <div class="shot"><img src="panel-captions.png" alt="قسم الترجمة"></div>
+  </div>
+  <h2 style="margin-top:8mm">ملفات SRT</h2>
+  <p>اضغط «حفظ SRT» للحصول على ملف ترجمة ترفعه إلى يوتيوب، أو «فتح SRT» لاستخدام ترجمة جاهزة لديك.</p>
+  <div class="note warn"><b>راجع الترجمة دائمًا قبل النشر.</b> قد يخطئ التعرف التلقائي في الأسماء والمصطلحات الفنية واللهجات. وكلما كان صوتك أوضح والضوضاء أقل، كانت النتيجة أدق.</div>
+</section>
+
+<section class="page" id="p12">
+  <h1>الشكل والصوت</h1>
+  <p class="lead">اللمسات الأخيرة التي تجعل الفيديو يبدو احترافيًا.</p>
+  <div class="side">
+    <div>
+      <h2 style="margin-top:0">الشكل</h2>
+      <ul>
+        <li><b>حجم المؤشر:</b> كبّره قليلًا ليظهر بوضوح على الهاتف.</li>
+        <li><b>هالة حول المؤشر:</b> دائرة ملوّنة تساعد المشاهد على متابعة الفأرة.</li>
+        <li><b>مؤثر النقر:</b> موجة صغيرة عند كل نقرة.</li>
+        <li><b>إظهار الاختصارات:</b> يعرض على الفيديو تركيبات مثل <kbd>Ctrl + S</kbd>.</li>
+        <li><b>الكاميرا:</b> الشكل والحجم والموضع وعكس الصورة.</li>
+      </ul>
+      <div class="note"><b>خصوصية لوحة المفاتيح:</b> لا يسجّل البرنامج ما تكتبه على لوحة المفاتيح، بل التركيبات فقط مثل <span class="l">Ctrl+C</span>. لكن ما يظهر على الشاشة نفسها يُسجَّل، فانتبه لما تعرضه.</div>
+    </div>
+    <div class="shot"><img src="panel-look.png" alt="قسم الشكل"></div>
+  </div>
+  <div class="side" style="margin-top:11mm">
+    <div>
+      <h2 style="margin-top:0">الصوت</h2>
+      <ul>
+        <li><b>صوتك وصوت الجهاز:</b> لكل منهما مستوى مستقل يمكن تغييره بعد التسجيل.</li>
+        <li><b>تقليل الضوضاء:</b> يخفف صوت المروحة والتكييف.</li>
+        <li><b>توحيد مستوى الصوت:</b> يضبط الصوت على المستوى المعتمد في المنصات، فلا يبدو أخفض من غيره. يُطبَّق عند التصدير.</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="panel-sound.png" alt="قسم الصوت"></div>
+  </div>
+</section>
+
+<section class="page" id="p13">
+  <h1>التصدير والمكتبة</h1>
+  <p class="lead">صدّر التسجيل نفسه لأكثر من منصة دفعة واحدة.</p>
+  <div class="side" style="grid-template-columns:1fr 66mm">
+    <div>
+      <ol class="steps">
+        <li><b>اختر الفيديوهات المطلوبة</b>فعّل شكلًا أو أكثر، وسيُنشأ ملف مستقل لكل شكل.</li>
+        <li><b>راجع الإعدادات</b>الدقة 1080p والنوع H.264 مناسبان لكل المنصات والأجهزة.</li>
+        <li><b>اضغط «تصدير»</b>عند الانتهاء يمكنك تشغيل الفيديو أو فتح موقعه.</li>
+      </ol>
+      <h2>أي شكل أختار؟</h2>
+      <table>
+        <tr><th>المنصة</th><th>الشكل</th></tr>
+        <tr><td>ريلز، وتيك توك، ويوتيوب شورتس</td><td><span class="l">9:16</span></td></tr>
+        <tr><td>يوتيوب</td><td><span class="l">16:9</span></td></tr>
+        <tr><td>منشورات فيسبوك وإنستغرام</td><td><span class="l">4:5</span> أو <span class="l">1:1</span></td></tr>
+      </table>
+    </div>
+    <div class="shot"><img src="export.png" alt="نافذة التصدير"></div>
+  </div>
+  <h2 style="margin-top:9mm">المكتبة</h2>
+  <p style="margin-bottom:3mm">تجد فيها كل التسجيلات والفيديوهات. زر «تحرير» يعيد فتح المشروع في أي وقت لتصدير شكل جديد.</p>
+  <div class="shot"><img src="library.png" alt="المكتبة"></div>
+</section>
+
+<section class="page" id="p14">
+  <h1>الاختصارات</h1>
+  <h2 style="margin-top:3mm">أثناء التسجيل</h2>
+  <p style="margin-bottom:2mm">تعمل من أي برنامج. غيّرها من «الإعدادات» &gt; «الاختصارات»: انقر على الاختصار ثم اضغط المفاتيح الجديدة.</p>
+  <table>
+    <tr><th style="width:42%">الاختصار</th><th>الوظيفة</th></tr>
+    <tr><td><kbd>Ctrl + Alt + F10</kbd></td><td>بدء التسجيل أو إنهاؤه</td></tr>
+    <tr><td><kbd>Ctrl + Alt + F12</kbd></td><td>إيقاف مؤقت / استئناف</td></tr>
+    <tr><td><kbd>Ctrl + Alt + D</kbd></td><td>الرسم على الشاشة</td></tr>
+    <tr><td><kbd>Ctrl + Alt + F11</kbd></td><td>لقطة شاشة</td></tr>
+    <tr><td><kbd>Ctrl + Alt + F9</kbd></td><td>تقريب / إبعاد</td></tr>
+    <tr><td><kbd>Ctrl + Alt + F8</kbd></td><td>إظهار الإطار أو إخفاؤه أثناء التسجيل</td></tr>
+    <tr><td><kbd>Ctrl + Alt + +</kbd> &nbsp; <kbd>Ctrl + Alt + -</kbd></td><td>تكبير الإطار أو تصغيره</td></tr>
+  </table>
+  <h2 style="margin-top:9mm">في المحرر</h2>
+  <table>
+    <tr><th style="width:42%">الاختصار</th><th>الوظيفة</th></tr>
+    <tr><td><kbd>Space</kbd></td><td>تشغيل / إيقاف</td></tr>
+    <tr><td><kbd>S</kbd></td><td>تقسيم عند الخط الأحمر</td></tr>
+    <tr><td><kbd>Delete</kbd></td><td>حذف الجزء المختار</td></tr>
+    <tr><td><kbd>Ctrl + Z</kbd> &nbsp; <kbd>Ctrl + Y</kbd></td><td>تراجع / إعادة</td></tr>
+    <tr><td><kbd>←</kbd> &nbsp; <kbd>→</kbd></td><td>التنقل صورة بصورة، ومع <kbd>Shift</kbd> ثانية كاملة</td></tr>
+    <tr><td><kbd>Home</kbd> &nbsp; <kbd>End</kbd></td><td>أول التسجيل / آخره</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + عجلة الفأرة</td><td>تكبير الشريط الزمني أو تصغيره</td></tr>
+  </table>
+</section>
+
+<section class="page" id="p15">
+  <h1>حل المشكلات</h1>
+  <table>
+    <tr><th style="width:36%">المشكلة</th><th>الحل</th></tr>
+    <tr><td><b>لا يوجد صوت من الميكروفون</b></td><td>افتح إعدادات ويندوز &gt; الخصوصية &gt; الميكروفون واسمح للتطبيقات باستخدامه. ثم اختر الجهاز الصحيح في شاشة التسجيل واضغط «تجربة».</td></tr>
+    <tr><td><b>انقطعت الكهرباء أثناء التسجيل</b></td><td>افتح البرنامج مرة أخرى وسيعرض عليك «استعادة». يُستثنى من ذلك نوع H.265 في وضع «فيديو جاهز»، فاستخدم H.264 للتسجيلات المهمة.</td></tr>
+    <tr><td><b>صوت الجهاز يسبق الصورة أو يتأخر</b></td><td>من «الإعدادات» حرّك «توقيت صوت الجهاز» قليلًا ثم جرّب. القيمة السالبة تجعل الصوت أبكر.</td></tr>
+    <tr><td><b>الاختصار لا يعمل</b></td><td>قد يكون برنامج آخر يستخدمه. غيّره من «الإعدادات» &gt; «الاختصارات».</td></tr>
+    <tr><td><b>توقف التسجيل وحده</b></td><td>يحدث ذلك إذا أوشك القرص على الامتلاء، ويُحفظ ما سبق. أخلِ بعض المساحة أو غيّر مجلد التسجيلات.</td></tr>
+    <tr><td><b>الفيديو غير واضح</b></td><td>ارفع «الجودة» إلى «أعلى جودة»، وتجنب التكبير الزائد أو الإطار الصغير جدًا.</td></tr>
+    <tr><td><b>لا يكتمل تنزيل ملف الترجمة</b></td><td>تحقق من الإنترنت ومن وجود مساحة كافية، ثم اضغط الزر مرة أخرى.</td></tr>
+    <tr><td><b>فيديو قديم لا أستطيع تغيير شكله</b></td><td>الفيديو الجاهز شكله ثابت. لتتمكن من تغيير الشكل لاحقًا اختر «مشروع» من «خيارات أكثر» قبل التسجيل.</td></tr>
+  </table>
+  <h2 style="margin-top:9mm">طلب المساعدة</h2>
+  <ol class="steps" style="margin-top:3mm">
+    <li><b>احفظ تقرير المشكلة</b>من «الإعدادات» &gt; «حول البرنامج» &gt; «الإبلاغ عن مشكلة» اضغط «حفظ تقرير».</li>
+    <li><b>أرسله إلى البائع</b>مع وصف قصير: ماذا كنت تفعل، وماذا حدث. يحتوي الملف على سجل البرنامج وبيانات الشاشة فقط، ولا يتضمن تسجيلاتك.</li>
+  </ol>
+</section>
+
+<script>
+document.querySelectorAll('.page').forEach((p, i) => {
+  if (!i) return; const f = document.createElement('div'); f.className = 'foot';
+  f.innerHTML = `<span>Follow Recorder — دليل الاستخدام</span><span>${i + 1}</span>`; p.append(f);
+});
+// The last thing on every page must end above the footer.
+document.title += [...document.querySelectorAll('.page')].slice(1).map((p, i) => {
+  const foot = p.querySelector('.foot').getBoundingClientRect().top; const last = Math.max(...[...p.children].filter(c => !c.classList.contains('foot')).map(c => c.getBoundingClientRect().bottom));
+  return last > foot - 4 ? ` OVERFLOW page ${i + 2} by ${Math.round(last - foot)}` : '';
+}).join('');
+</script>
+</body>
+</html>

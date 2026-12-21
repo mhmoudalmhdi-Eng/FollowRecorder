@@ -1,0 +1,29 @@
+# Tests, publishes and packs Follow Recorder into dist\
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$version = (Select-String -Path src\FollowRecorder\FollowRecorder.csproj -Pattern '<Version>(.+)</Version>').Matches[0].Groups[1].Value
+function Invoke-Step([string]$name, [scriptblock]$step) { Write-Host "== $name"; & $step; if ($LASTEXITCODE -ne 0) { throw "$name failed" } }
+
+Invoke-Step 'Core tests' { dotnet run --project tests\FollowCore.Tests -c Release }
+foreach ($old in 'publish', 'dist') { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
+Invoke-Step 'Publish' { dotnet publish src\FollowRecorder -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:DebugType=none -o publish -v q }
+foreach ($needed in 'FollowRecorder.exe') { if (-not (Test-Path "publish\$needed")) { throw "$needed is missing" } }
+Get-ChildItem publish\runtimes -Directory | Where-Object Name -ne 'win-x64' | Remove-Item -Recurse -Force
+if (-not (Test-Path publish\runtimes\win-x64\whisper.dll)) { throw 'whisper.dll is missing' }
+Remove-Item publish\createdump.exe -ErrorAction SilentlyContinue
+Get-ChildItem publish -Filter '*.pdb' | Remove-Item -Force -ErrorAction SilentlyContinue
+Copy-Item README-ar.txt, THIRD-PARTY-NOTICES.txt publish
+
+New-Item -ItemType Directory dist | Out-Null
+$guide = "docs\FollowRecorder-$version-Guide-ar.pdf"
+if (Test-Path $guide) { Copy-Item $guide dist } else { Write-Host "No guide for this version: $guide" }
+$video = "docs\FollowRecorder-$version-Tutorial-en.mp4"   # not in Git; BUILD.txt says how to make it
+if (Test-Path $video) { Copy-Item $video dist } else { Write-Host "No tutorial video: $video" }
+$zip = "dist\FollowRecorder-$version-Windows-x64.zip"
+Write-Host '== ZIP'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory("$PSScriptRoot\publish", "$PSScriptRoot\$zip")
+$inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+if (Test-Path $inno) { Invoke-Step 'Installer' { & $inno /Q "/DVersion=$version" installer.iss } } else { Write-Host 'Inno Setup 6 not found: no installer.' }
+Get-ChildItem dist -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist\SHA256.txt -Encoding ascii
+Get-ChildItem dist | Format-Table Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } }

@@ -1,0 +1,62 @@
+Follow Recorder 3.5.0 - build notes
+===================================
+
+Needs: Windows 10/11 x64, .NET 10 SDK, Inno Setup 6 (only for the installer).
+
+Everything in one step (tests, publish, ZIP, installer, SHA256) into dist\:
+  powershell -ExecutionPolicy Bypass -File build.ps1
+
+Layout
+------
+src/FollowCore       Pure logic without Windows APIs: camera movement, cuts, captions, sound maths, project file.
+src/FollowRecorder   Engine/ capture, encoder, sound, rendering, export. UI/ WPF windows.
+tests/FollowCore.Tests   Unit tests, run anywhere.
+tests/EngineTests        Tests on real hardware. They record the desktop for a few seconds:
+    EngineTests encode|quality|hooks|devices|edit|ui|session <folder>  (quality: fine-line fixture, Windows only, use an empty folder)
+    EngineTests record <folder> video|project <fps> <seconds> <quality> [nodxgi] [sw] [pause] [all]
+    EngineTests recover <folder>
+    EngineTests app <folder>       records Notepad with another window on top (close Notepad first)
+    EngineTests measure <folder> <program>   only looks: where a program (for example acad) is visible
+    EngineTests windows <folder>   the windows on the screen from the top down
+    EngineTests model <folder> ggml-base.bin      downloads a speech model into FOLLOWRECORDER_HOME
+    EngineTests captions <video or project> <model file> [ar|en|auto]
+  Set FOLLOWRECORDER_HOME to a scratch folder first, so your own settings are not touched.
+
+How it works
+------------
+One Direct3D 11 device is shared by DXGI Desktop Duplication, Direct2D and the Media Foundation
+encoder, so a frame never leaves the graphics card. GDI capture and the software encoder are fallbacks.
+Live recording, preview and export draw with the same Compositor.
+All tracks are stamped by one clock. Sound uses the WASAPI packet time stamps.
+Files are fragmented MP4 while recording (they survive a crash) and become a normal MP4 at the end.
+
+Recording one program: the whole screen is still captured, and AppMask (Engine/AppWindows.cs) works out
+many times a second which parts show the chosen program's windows (dialogs, menus and tooltips included).
+The Compositor blurs, darkens or blacks out everything else; while the program is away the clock waits.
+
+A project is a folder "*.followproj": project.json, screen.mp4, microphone.wav, system.wav,
+webcam.mp4, events.json, cursors/*.png. Media is never modified; all edits are in project.json.
+
+User guide
+----------
+docs\FollowRecorder-1.6.0-Guide-ar.pdf is made from docs\guide\guide.html and pictures of the real windows
+(needs Python with Pillow, numpy and pymupdf, ffmpeg, and Edge or Chrome):
+  python docs/guide/demo.py <folder>
+  EngineTests guide <folder>      opens Paint and Notepad for a few seconds (close them first)
+  python docs/guide/make.py <folder> docs/FollowRecorder-1.6.0-Guide-ar.pdf
+
+Tutorial video (English)
+------------------------
+Not remade for 1.6: it still shows the 1.5 record page.
+docs\FollowRecorder-1.6.0-Tutorial-en.mp4 is made from docs\video\script.json, a Windows voice and the real
+windows. The result is too large for Git; build.ps1 copies it into dist when it is there. Set FOLLOWRECORDER_HOME
+to an empty folder first, so that your own settings are not used (needs also scipy for the sound):
+  python docs/guide/demo.py <folder>
+  EngineTests video <folder>
+  powershell -File docs/video/voice.ps1 <folder>
+  python docs/video/make.py <folder> docs/FollowRecorder-1.6.0-Tutorial-en.mp4
+For another voice, put your own WAV files (mono, 16, 24 or 48 kHz) in <folder>\voice with the same names.
+
+Dependencies
+------------
+See THIRD-PARTY-NOTICES.txt.

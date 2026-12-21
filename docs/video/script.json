@@ -1,0 +1,16 @@
+[
+ ["intro", ["Welcome to Follow Recorder.", "In the next few minutes, you will learn to record your screen once, and turn that recording into a vertical video for Reels, and a wide video for YouTube."]],
+ ["install", ["To install the program, run the setup file and follow the steps.", "Windows may show a blue warning, because the program is not digitally signed.", "First, make sure the file came directly from your seller.", "Then click More info, and Run anyway."]],
+ ["record", ["This is the recording page.", "Choose a preset: Reels, YouTube, or Detailed.", "The video zooms in when you click. Here, choose how strong the zoom is, and how many seconds it stays.", "Click Test and speak. If the level bar moves, your microphone works.", "Now click Start recording, or press Control, Alt, F10."]],
+ ["during", ["The blue frame shows what is recorded. The frame itself is never in your video.", "It stays still while you work, and moves only when the mouse comes close to its edge.", "Use the small bar to pause, to zoom, to hide the frame, to draw, to take a screenshot, or to stop.", "To draw, press Control, Alt, D. Point at what matters with boxes and arrows.", "When you finish, press Control, Alt, F10 again. Your video is saved, and ready to publish."]],
+ ["project", ["Do you want to edit, or make two videos from one recording? Then click More options, and choose Project.", "After a project recording, the editor opens by itself."]],
+ ["frame", ["This is the editor. The picture shows your video exactly as it will look.", "The frame follows your mouse, so viewers always see the important part, even on a phone.", "To change the shape of the video, click another size."]],
+ ["zoom", ["The purple bar is a zoom. The program adds it where you clicked.", "Drag its edges to make it longer or shorter, or change its strength here."]],
+ ["cuts", ["Long pauses make a lesson slow. Open Cuts, and click Remove pauses.", "All the silent parts are gone, and your video is shorter.", "To cut by hand, press S to split, then Delete to remove a part.", "Your original recording is never changed, so you can always bring a part back."]],
+ ["captions", ["Many people watch without sound, so add captions. Choose the language, and click the blue button.", "The first time, it downloads a speech file. After that, it works without internet.", "Always read the text before you publish, and correct any mistakes here."]],
+ ["look", ["In Look, you can make the cursor bigger, show your shortcuts, and place your webcam.", "In Sound, you can reduce noise, and set the volume of your voice."]],
+ ["export", ["Your video is ready. Click Export.", "Choose Reels and YouTube together, then click Export.", "The program makes both videos, one after the other."]],
+ ["result", ["One recording. Two videos, ready to publish."]],
+ ["help", ["All your recordings are in the Library. Open a project again at any time.", "If the power goes out while you record, open the program again, and it will offer to recover your recording.", "If you need help, open Settings, save a report, and send it to your seller."]],
+ ["end", ["That is all you need. Now, make your first video."]]
+]

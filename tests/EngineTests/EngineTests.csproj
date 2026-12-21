@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><AllowUnsafeBlocks>true</AllowUnsafeBlocks><NoWarn>$(NoWarn);WPF0001;WFO0003;WFO1000;CA1416</NoWarn><ApplicationManifest>..\..\src\FollowRecorder\app.manifest</ApplicationManifest></PropertyGroup>
+  <ItemGroup><Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /><Using Include="System.IO" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\FollowRecorder\FollowRecorder.csproj" /></ItemGroup>
+</Project>
