@@ -735,9 +735,11 @@ sealed class MainWindow : Window
                 var dir = new DirectoryInfo(folder);
                 if (dir.Exists)
                 {
-                    count += dir.EnumerateDirectories("*" + FollowCore.RecordingProject.Extension).Count();
+                    var projects = dir.EnumerateDirectories("*" + FollowCore.RecordingProject.Extension).Select(d => Path.GetFileNameWithoutExtension(d.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    count += projects.Count;
                     string[] working = [".recording.mp4", ".partial.mp4", ".exporting.mp4"];
-                    count += dir.EnumerateFiles("*.mp4").Count(f => !working.Any(w => f.Name.EndsWith(w, StringComparison.OrdinalIgnoreCase)));
+                    // 4.0: a project's own MP4 is shown on the project's card, so it is not counted again.
+                    count += dir.EnumerateFiles("*.mp4").Count(f => !working.Any(w => f.Name.EndsWith(w, StringComparison.OrdinalIgnoreCase)) && !projects.Contains(Path.GetFileNameWithoutExtension(f.Name)));
                 }
             }
             catch { }

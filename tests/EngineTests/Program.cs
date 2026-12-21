@@ -31,7 +31,7 @@ static class Program
                 case "quality": Quality(dir); break;
                 case "hooks": Hooks(); break;
                 case "devices": Devices(dir); break;
-                case "record": Record(dir, a[2] == "project" ? RecordMode.Project : RecordMode.Video, int.Parse(a[3]), double.Parse(a[4]), int.Parse(a[5]), a.Contains("nodxgi"), a.Contains("sw"), a.Contains("pause"), a.Contains("all")); break;
+                case "record": Record(dir, a[2] == "project" ? RecordMode.Project : RecordMode.Video, int.Parse(a[3]), double.Parse(a[4]), int.Parse(a[5]), a.Contains("nodxgi"), a.Contains("sw"), a.Contains("pause"), a.Contains("all"), a.Contains("cam")); break;
                 case "edit": Edit(dir); break;
                 case "export": // export <project folder> <out.mp4> [ratio W:H] [short side] [H264|Hevc|Hevc444]: a real project through the editor's renderer
                     {
@@ -307,7 +307,7 @@ static class Program
     }
 
     /// <summary>Short recording of the desktop with a small window that flashes while a quiet tone plays, to measure sync.</summary>
-    static void Record(string dir, RecordMode mode, int fps, double seconds, int quality, bool nodxgi, bool software, bool pause, bool all)
+    static void Record(string dir, RecordMode mode, int fps, double seconds, int quality, bool nodxgi, bool software, bool pause, bool all, bool cam = false)
     {
         string target = Path.Combine(dir, $"live-{mode}-{fps}-{quality}{(nodxgi ? "-gdi" : "")}{(software ? "-sw" : "")}" + (mode == RecordMode.Project ? RecordingProject.Extension : ".mp4"));
         if (File.Exists(target)) File.Delete(target); if (Directory.Exists(target)) Directory.Delete(target, true);
@@ -315,7 +315,7 @@ static class Program
         using var rec = new Recorder(new RecorderOptions
         {
             Mode = mode, Target = target, Monitor = Monitor, Aspect = aspect, Output = new Size(w, h), Fps = fps, UseMicrophone = false, UseSystem = true, SystemVolume = 1,
-            Ripple = true, Halo = all, Keys = all, CursorScale = 1.5, AllowDuplication = !nodxgi, AllowHardwareEncoder = !software
+            Ripple = true, Halo = all, Keys = all, CursorScale = 1.5, AllowDuplication = !nodxgi, AllowHardwareEncoder = !software, UseWebcam = cam
         });
         var watch = Stopwatch.StartNew(); rec.Prepare(); Console.WriteLine($"prepared in {watch.ElapsedMilliseconds} ms");
         using var stop = new CancellationTokenSource(); var process = Process.GetCurrentProcess(); var cpu0 = process.TotalProcessorTime;

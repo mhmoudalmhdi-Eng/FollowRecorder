@@ -281,6 +281,9 @@ sealed class Recorder : IDisposable
         }) { IsBackground = true, Name = "FollowRecorder.Sound", Priority = ThreadPriority.AboveNormal };
         var events = ProjectMode
             ? new Thread(() => SampleCursor(() => Volatile.Read(ref end) >= 0)) { IsBackground = true, Name = "FollowRecorder.Cursor" } : null;
+        // 4.0: the camera is encoded on its own thread, so it never delays the screen capture.
+        var camera = ProjectMode && webcam != null
+            ? new Thread(() => CameraLoop(() => Volatile.Read(ref end) >= 0)) { IsBackground = true, Name = "FollowRecorder.Camera" } : null;
 
         int last = -1;
         timeBeginPeriod(1);
@@ -290,7 +293,7 @@ sealed class Recorder : IDisposable
             for (int i = 0; i < 100 && !screen!.HasPicture; i++) { screen.Update(); if (!screen.HasPicture) Thread.Sleep(10); }
             if (mask != null) Watch(true);
             started = true; ApplyClock();
-            writing.Start(); sound.Start(); events?.Start();
+            writing.Start(); sound.Start(); events?.Start(); camera?.Start();
             if (ProjectMode) MasterLoop(stop, ref last); else CaptureLoop(stop, queue, ref last);
         }
         catch (Exception e) { fatal ??= e; AppLog.Write("Recording stopped by an error: " + e); }
@@ -302,6 +305,7 @@ sealed class Recorder : IDisposable
             if (writing.IsAlive && !writing.Join(60_000)) fatal ??= new TimeoutException("The encoder stopped responding.");
             if (sound.IsAlive) sound.Join(10_000);
             if (events?.IsAlive == true) events.Join(3_000);
+            if (camera?.IsAlive == true) camera.Join(5_000);
             clock.Stop();
         }
         return Complete(last + 1, Volatile.Read(ref written));
@@ -422,7 +426,6 @@ sealed class Recorder : IDisposable
         double gap = 1.0 / MasterFps, written = -1; bool pending = true, refusedLast = false; long diskCheck = Environment.TickCount64;
         var area = region != null ? new Rectangle(region.X, region.Y, region.W, region.H) : new Rectangle(0, 0, opt.Monitor.Width, opt.Monitor.Height);
         var crop = region != null ? RegionRect : new RectD(0, 0, opt.Monitor.Width, opt.Monitor.Height);
-        byte[] camPixels = []; long camSeen = 0; double camNext = 0;
         SetCrop(crop);
         while (!stop.IsCancellationRequested && fatal == null)
         {
@@ -439,7 +442,6 @@ sealed class Recorder : IDisposable
                 diskCheck = Environment.TickCount64;
                 if (FreeSpace(temp) < 400_000_000) { warnings.Enqueue(Loc.T("The disk is almost full, so the recording was stopped and saved.", "أوشك القرص على الامتلاء، فأُوقف التسجيل وحُفظ.")); break; }
             }
-            if (webcam != null && now >= camNext && webcam.CopyLatest(ref camPixels, ref camSeen)) { camNext = now + 1 / 31.0; WriteWebcam(camPixels, now); }
             if (!pending || (written >= 0 && now - written < gap - 0.001)) continue;
 
             // The moment the picture was really on the screen, not when this loop woke up.
@@ -466,6 +468,18 @@ sealed class Recorder : IDisposable
             if (accepted) { written = t; pending = false; }
         }
         last = Math.Max(last, (int)(clock.Seconds * opt.Fps));
+    }
+
+    /// <summary>Project mode: the newest camera picture about 30 times a second, while the recording runs.</summary>
+    private void CameraLoop(Func<bool> finished)
+    {
+        byte[] pixels = []; long seen = 0; double next = 0;
+        while (!finished() && webcam != null && fatal == null)
+        {
+            double now = clock.Seconds;
+            if (clock.Running && now >= next && webcam.CopyLatest(ref pixels, ref seen)) { next = now + 1 / 31.0; WriteWebcam(pixels, now); }
+            else Thread.Sleep(4);
+        }
     }
 
     private Vortice.Direct2D1.ID2D1Bitmap? camBitmap; private bool camStarted;

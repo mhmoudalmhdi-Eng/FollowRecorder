@@ -17,7 +17,12 @@ namespace FollowRecorder.UI;
 sealed class LibraryPage(MainWindow window)
 {
     private enum FilterKind { All, Projects, Videos }
-    private sealed record Item(string Path, bool Project, string Name, DateTime Date, long Bytes, double Seconds, string Video);
+    /// <summary>A recording. <paramref name="Mp4"/> (4.0): the finished MP4 made from a project, shown on the project's own card.</summary>
+    private sealed record Item(string Path, bool Project, string Name, DateTime Date, long Bytes, double Seconds, string Video, string? Mp4 = null)
+    {
+        /// <summary>The file to play, copy or upload: the finished MP4 when there is one.</summary>
+        public string? Playable => Project ? Mp4 : Path;
+    }
 
     private static readonly ConcurrentDictionary<string, ImageSource?> Pictures = new();
     private static readonly ConcurrentDictionary<string, double> Durations = new();
@@ -39,6 +44,7 @@ sealed class LibraryPage(MainWindow window)
         var all = new List<Item>();
         var folder = new DirectoryInfo(Settings.Now.Folder);
         if (!folder.Exists) return all;
+        var pairedMp4 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var d in folder.EnumerateDirectories("*" + RecordingProject.Extension))
             try
@@ -48,13 +54,18 @@ sealed class LibraryPage(MainWindow window)
                 if (!r.GetProperty("Complete").GetBoolean()) continue;
                 string video = r.GetProperty("ScreenFile").GetString()!;
                 if (!System.IO.Path.IsPathRooted(video)) video = System.IO.Path.Combine(d.FullName, video);
-                all.Add(new Item(d.FullName, true, r.GetProperty("Name").GetString() ?? d.Name, r.GetProperty("Created").GetDateTime(), d.EnumerateFiles().Sum(f => f.Length), r.GetProperty("Duration").GetDouble(), video));
+                // 4.0: the MP4 made after recording sits beside the project with the same name.
+                string mp4 = System.IO.Path.Combine(folder.FullName, System.IO.Path.GetFileNameWithoutExtension(d.Name) + ".mp4");
+                bool paired = File.Exists(mp4);
+                if (paired) pairedMp4.Add(mp4);
+                long bytes = d.EnumerateFiles("*", System.IO.SearchOption.AllDirectories).Sum(f => f.Length) + (paired ? new FileInfo(mp4).Length : 0);
+                all.Add(new Item(d.FullName, true, r.GetProperty("Name").GetString() ?? d.Name, r.GetProperty("Created").GetDateTime(), bytes, r.GetProperty("Duration").GetDouble(), video, paired ? mp4 : null));
             }
             catch (Exception e) { AppLog.Write($"Library: {d.Name}: {e.Message}"); }
 
         string[] working = [".recording.mp4", ".partial.mp4", ".exporting.mp4"];
         foreach (var f in folder.EnumerateFiles("*.mp4"))
-            if (!working.Any(w => f.Name.EndsWith(w, StringComparison.OrdinalIgnoreCase)))
+            if (!working.Any(w => f.Name.EndsWith(w, StringComparison.OrdinalIgnoreCase)) && !pairedMp4.Contains(f.FullName))
             {
                 double sec = Durations.TryGetValue(f.FullName, out var known) ? known : -1;
                 all.Add(new Item(f.FullName, false, System.IO.Path.GetFileNameWithoutExtension(f.Name), f.LastWriteTime, f.Length, sec, f.FullName));
@@ -103,7 +114,7 @@ sealed class LibraryPage(MainWindow window)
         {
             list.Children.Clear();
             var shown = items
-                .Where(i => kind switch { FilterKind.Projects => i.Project, FilterKind.Videos => !i.Project, _ => true })
+                .Where(i => kind switch { FilterKind.Projects => i.Project, FilterKind.Videos => i.Playable != null, _ => true })
                 .Where(i => i.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase))
                 .Take(300)
                 .ToList();
@@ -118,8 +129,8 @@ sealed class LibraryPage(MainWindow window)
 
         var filters = Ui.Choices([
             (Loc.T("All", "الكل"), FilterKind.All),
-            (Loc.T("Studio Projects", "مشاريع استوديو"), FilterKind.Projects),
-            (Loc.T("Finished Videos", "فيديوهات جاهزة"), FilterKind.Videos)],
+            (Loc.T("Projects", "مشاريع"), FilterKind.Projects),
+            (Loc.T("Finished videos", "فيديوهات جاهزة"), FilterKind.Videos)],
             kind, v => { kind = v; Show(); }, 11);
 
         var buttons = Ui.Line(8,
@@ -155,15 +166,16 @@ sealed class LibraryPage(MainWindow window)
         var image = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
         var picture = new Border { Height = 138, Background = p.BgInputBrush, Child = image, Cursor = Cursors.Hand };
         picture.SizeChanged += (_, e) => picture.Clip = new RectangleGeometry(new Rect(e.NewSize), 9, 9);
-        if (Pictures.TryGetValue(i.Video, out var known)) image.Source = known;
-        else _ = Task.Run(() => { var pic = Thumbnail(i.Video); if (pic != null) Pictures[i.Video] = pic; image.Dispatcher.InvokeAsync(() => image.Source = pic); });
+        string thumbOf = i.Mp4 ?? i.Video;
+        if (Pictures.TryGetValue(thumbOf, out var known)) image.Source = known;
+        else _ = Task.Run(() => { var pic = Thumbnail(thumbOf); if (pic != null) Pictures[thumbOf] = pic; image.Dispatcher.InvokeAsync(() => image.Source = pic); });
 
         var badge = new Border
         {
             CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(8),
             Background = i.Project ? p.AccentBrush : Ui.Frozen(15, 23, 42, 200),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-            Child = new TextBlock { Text = i.Project ? Loc.T("Studio", "مشروع") : "MP4", Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold }
+            Child = new TextBlock { Text = i.Mp4 != null ? Loc.T("MP4 + project", "MP4 + مشروع") : i.Project ? Loc.T("Project", "مشروع") : "MP4", Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold }
         };
 
         var durText = new TextBlock { Text = i.Seconds > 0 ? Ui.Time(i.Seconds) : "", Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight };
@@ -190,13 +202,13 @@ sealed class LibraryPage(MainWindow window)
         var name = Ui.Text("‎" + i.Name, 13.5, bold: true); name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis; name.ToolTip = i.Name;
         var info = Ui.Text($"‎{i.Date:yyyy/MM/dd HH:mm}‎ · ‎{size}", 11.5, dim: true); info.TextWrapping = TextWrapping.NoWrap;
 
-        void Open() { if (i.Project) window.OpenPath(i.Path); else Shell.Open(i.Path); }
+        void Open() { if (i.Playable is { } f) Shell.Open(f); else window.OpenPath(i.Path); }
 
         void CopyFile()
         {
             try
             {
-                string fileToCopy = i.Project ? i.Video : i.Path;
+                string fileToCopy = i.Playable ?? i.Video;
                 if (!File.Exists(fileToCopy)) return;
                 if (FollowCore.ScreenMaster.IsMaster(fileToCopy))
                 { window.Notice(Loc.T("This project keeps a lossless master. Export it to get an MP4 you can paste.", "هذا المشروع يحفظ نسخة أصلية بلا فقد. صدّره أولًا لتحصل على MP4 يمكن لصقه."), Ui.Red); return; }
@@ -233,21 +245,22 @@ sealed class LibraryPage(MainWindow window)
         // even in Arabic or at 125% DPI without clipping the Trash button.
         static Button IconBtn(Button b) => b.With(x => { x.Width = 32; x.Height = 32; x.Padding = new Thickness(0); });
         Button? uploadBtn = null;
-        if (!i.Project)
+        if (i.Playable is { } playable)
         {
+            var asVideo = i with { Path = playable, Project = false, Video = playable, Mp4 = null, };
             uploadBtn = IconBtn(Ui.SvgButton(Icons.Export, null, () => { }, size: 12))
                 .Tip(Loc.T("Make an upload copy (720p Reels or 1080p YouTube — original untouched)",
                     "اعمل نسخة للرفع (720p ريلز أو 1080p يوتيوب — والأصلي لا يُمس)"));
-            uploadBtn.Click += (_, _) => ShowUploadMenu(i, uploadBtn);
+            uploadBtn.Click += (_, _) => ShowUploadMenu(asVideo, uploadBtn);
         }
         var actions = Ui.Line(4,
-            Ui.SvgButton(i.Project ? Icons.Pen : Icons.Play, i.Project ? Loc.T("Edit", "تحرير") : Loc.T("Play", "تشغيل"), Open, primary: i.Project, size: 12)
+            Ui.SvgButton(i.Playable != null ? Icons.Play : Icons.Pen, i.Playable != null ? Loc.T("Play", "تشغيل") : Loc.T("Edit", "تحرير"), Open, primary: true, size: 12)
                 .With(x => { x.Height = 32; x.Padding = new Thickness(10, 0, 10, 0); }),
-            i.Project ? null : IconBtn(Ui.SvgButton(Icons.Pen, null, () => window.OpenPath(i.Path), size: 12)).Tip(Loc.T("Edit", "تحرير")),
+            i.Playable == null ? null : IconBtn(Ui.SvgButton(Icons.Pen, null, () => window.OpenPath(i.Path), size: 12)).Tip(Loc.T("Edit", "تحرير")),
             uploadBtn,
             IconBtn(Ui.SvgButton(Icons.Copy, null, CopyFile, size: 12)).Tip(Loc.T("Copy video file", "نسخ الملف للحافظة")),
             IconBtn(Ui.SvgButton(Icons.TextT, null, Rename, size: 12)).Tip(Loc.T("Rename", "إعادة التسمية")),
-            IconBtn(Ui.SvgButton(Icons.Folder, null, () => Shell.Reveal(i.Path), size: 12)).Tip(Loc.T("Show in folder", "فتح موقعه")),
+            IconBtn(Ui.SvgButton(Icons.Folder, null, () => Shell.Reveal(i.Playable ?? i.Path), size: 12)).Tip(Loc.T("Show in folder", "فتح موقعه")),
             IconBtn(Ui.SvgButton(Icons.Trash, null, () => Delete(i), size: 12)).Tip(Loc.T("Move to Recycle Bin", "نقل إلى سلة المحذوفات")));
 
         picture.MouseLeftButtonUp += (_, _) => Open();
@@ -338,9 +351,11 @@ sealed class LibraryPage(MainWindow window)
 
     private void Delete(Item i)
     {
-        if (!Ui.Ask(window, Loc.T($"Move \"{i.Name}\" to the Recycle Bin?", $"هل تريد نقل \"{i.Name}\" إلى سلة المحذوفات؟"))) return;
+        string what = i.Mp4 != null ? Loc.T(" (the project and its MP4)", " (المشروع وفيديو MP4 الخاص به)") : "";
+        if (!Ui.Ask(window, Loc.T($"Move \"{i.Name}\"{what} to the Recycle Bin?", $"هل تريد نقل \"{i.Name}\"{what} إلى سلة المحذوفات؟"))) return;
         try
         {
+            if (i.Mp4 != null && File.Exists(i.Mp4)) FileSystem.DeleteFile(i.Mp4, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
             if (i.Project) FileSystem.DeleteDirectory(i.Path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
             else FileSystem.DeleteFile(i.Path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
             window.Go(1);
