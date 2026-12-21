@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.0 — in progress (branch `dev/4.0.0`)
+## 4.0.0 — 2026-12-21
 
 A new recording engine for projects, built the way professional screen recorders
 (for example Camtasia) record: the exact screen, the cursor kept apart, a frame
@@ -32,15 +32,34 @@ only when something changed.
   region, plus screen or program), inputs (microphone with level, PC sound, camera) and zoom on clicks
   (strength and duration), beside a large round Record button. "Room ahead" and "frame calmness"
   moved to More options; the old quality presets left the sidebar.
+- **Library: one card per recording.** A project and the MP4 made from it share a card
+  (badge "MP4 + project"): Play opens the MP4, the pen the project, delete moves both to the
+  Recycle Bin. The sidebar count no longer counts that MP4 twice.
+- The camera is encoded on its own thread in project mode, so it never delays the screen.
+- Installer: product name and version in Setup.exe, old 3.x versioned shortcuts removed; installs
+  over 3.x in the same folder, keeping recordings and settings. The build stops when app.manifest
+  and the project version disagree, and signs with your own certificate when one is configured.
 - The free-space estimate counts the lossless project; the version shown comes from the one
   `<Version>` in the project file (it said 3.5.0 by hand before).
 
 ### Fixed
+- HEVC videos had no colour description inside the stream (Windows' HEVC encoders, Intel and
+  NVIDIA, leave it out; only the MP4 box had it), so ffmpeg-based players and upload sites read
+  them as BT.601: red darker, green lighter. The encoder is now asked for BT.709, and when FFmpeg
+  is on the computer it writes it into the stream without re-encoding.
+- Full Color 4:4:4 without FFmpeg fell back to HEVC that is not crash safe; it now falls back to
+  H.264, written crash safe while recording.
+- app.manifest still said 1.6.0.0.
 - HEVC videos decoded as 1920×1088 were shown squashed with black lines (the
   reader ignored the decoder's display aperture). Export from a 4:4:4 master
   went from 12.4 dB to the format's ceiling.
 
-### Measured (i7-13650HX, Intel UHD, 1080p screen)
+### Known
+- The editor keeps its 3.x look; everything in it works with old and new projects.
+- The installer is not signed unless built with your own certificate (see BUILD.txt).
+- The user guide PDF and the tutorial video were not remade for 4.0.
+
+### Measured (i7-13650HX, Intel UHD + RTX 3050 Laptop, 1080p screen)
 - Master round trip through the GPU: 0 pixels differ.
 - Export from the master: H.264 24.4 dB (4:2:0 ceiling 24.5), HEVC 4:4:4 54.9 dB.
 - Whole screen scrolling (every tile changes every frame): 60 fps kept at

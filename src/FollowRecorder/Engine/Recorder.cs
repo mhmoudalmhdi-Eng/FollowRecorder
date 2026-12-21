@@ -317,7 +317,6 @@ sealed class Recorder : IDisposable
         using var track = ProjectMode ? null : new CursorTrack(clock); // 3.3.2: mouse position at each frame's own presentation time
         var rig = new CameraRig(opt.Monitor.Width, opt.Monitor.Height) { EdgeFar = opt.Cursor ? 14 * opt.CursorScale : 2, EdgeMargin = opt.EdgeMargin, PanTime = CameraRig.ClampPanSeconds(opt.FramePanSeconds) }; // room for the arrow itself
         var ripples = new List<RippleMark>(); string? key = null; double keyAt = -10;
-        byte[] camPixels = []; long camSeen = 0; double camNext = 0;
         var whole = new RectD(0, 0, opt.Monitor.Width, opt.Monitor.Height);
         while (!stop.IsCancellationRequested && fatal == null)
         {
@@ -339,8 +338,7 @@ sealed class Recorder : IDisposable
             {
                 var projectCrop = region != null ? RegionRect : whole;
                 compositor!.Draw(frame.Target, output, new Scene { Screen = screen.Bitmap, ScreenSize = opt.Monitor.Size, Crop = projectCrop, Visible = mask != null ? shown : null, Hide = opt.Hide });
-                if (webcam != null && t >= camNext && webcam.CopyLatest(ref camPixels, ref camSeen)) { camNext = t + 1 / 31.0; WriteWebcam(camPixels, t); }
-                SetCrop(projectCrop);
+                SetCrop(projectCrop); // (4.0: project mode records through MasterLoop; the camera has its own thread)
             }
             else
             {

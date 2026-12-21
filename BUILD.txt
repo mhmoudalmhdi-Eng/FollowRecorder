@@ -1,10 +1,13 @@
-Follow Recorder 3.5.0 - build notes
+Follow Recorder 4.0.0 - build notes
 ===================================
 
 Needs: Windows 10/11 x64, .NET 10 SDK, Inno Setup 6 (only for the installer).
 
 Everything in one step (tests, publish, ZIP, installer, SHA256) into dist\:
   powershell -ExecutionPolicy Bypass -File build.ps1
+The version is written once, in src\FollowRecorder\FollowRecorder.csproj (<Version>); app.manifest must
+say the same (build.ps1 checks). To sign, set FOLLOWRECORDER_SIGN_THUMBPRINT to your own code-signing
+certificate's thumbprint before building; without it the EXEs are unsigned.
 
 Layout
 ------
@@ -13,8 +16,11 @@ src/FollowRecorder   Engine/ capture, encoder, sound, rendering, export. UI/ WPF
 tests/FollowCore.Tests   Unit tests, run anywhere.
 tests/EngineTests        Tests on real hardware. They record the desktop for a few seconds:
     EngineTests encode|quality|hooks|devices|edit|ui|session <folder>  (quality: fine-line fixture, Windows only, use an empty folder)
-    EngineTests record <folder> video|project <fps> <seconds> <quality> [nodxgi] [sw] [pause] [all]
+    EngineTests record <folder> video|project <fps> <seconds> <quality> [nodxgi] [sw] [pause] [all] [cam]
     EngineTests recover <folder>
+    EngineTests master|fidelity|throughput <folder>   lossless screen master: round trip, PSNR, fps kept
+    EngineTests export <project> <out.mp4> [W:H] [short side] [H264|Hevc|Hevc444]
+    python tests/fidelity/analyze.py                  PSNR of an export against the screen
     EngineTests app <folder>       records Notepad with another window on top (close Notepad first)
     EngineTests measure <folder> <program>   only looks: where a program (for example acad) is visible
     EngineTests windows <folder>   the windows on the screen from the top down
@@ -28,17 +34,24 @@ One Direct3D 11 device is shared by DXGI Desktop Duplication, Direct2D and the M
 encoder, so a frame never leaves the graphics card. GDI capture and the software encoder are fallbacks.
 Live recording, preview and export draw with the same Compositor.
 All tracks are stamped by one clock. Sound uses the WASAPI packet time stamps.
-Files are fragmented MP4 while recording (they survive a crash) and become a normal MP4 at the end.
+Projects (the default since 4.0) record the screen into a lossless master, screen.frs
+(src/FollowCore/ScreenMaster.cs): 64x64 tiles, only changed tiles (XOR + Brotli), a key frame every 3 s,
+a CRC per record, variable frame rate up to 60 fps, append-only so it survives a crash.
+Engine/MasterCapture.cs reads the GPU picture back and encodes it on two worker threads; a frame is skipped,
+never degraded, when they fall behind. After stopping, UI/MainWindow MakeMp4 exports the MP4 in the
+background (Engine/AutoExport.cs) on the fastest GPU (Gpu.Fastest).
+Video mode writes fragmented MP4 while recording (it survives a crash) and a normal MP4 at the end.
 
 Recording one program: the whole screen is still captured, and AppMask (Engine/AppWindows.cs) works out
 many times a second which parts show the chosen program's windows (dialogs, menus and tooltips included).
 The Compositor blurs, darkens or blacks out everything else; while the program is away the clock waits.
 
-A project is a folder "*.followproj": project.json, screen.mp4, microphone.wav, system.wav,
-webcam.mp4, events.json, cursors/*.png. Media is never modified; all edits are in project.json.
+A project is a folder "*.followproj": project.json, screen.frs (screen.mp4 in projects before 4.0),
+microphone.wav, system.wav, webcam.mp4, events.json, cursors/*.png. Its MP4 sits beside it with the same name. Media is never modified; all edits are in project.json.
 
 User guide
 ----------
+Not remade for 4.0 (README-ar.txt describes the new first screen).
 docs\FollowRecorder-1.6.0-Guide-ar.pdf is made from docs\guide\guide.html and pictures of the real windows
 (needs Python with Pillow, numpy and pymupdf, ffmpeg, and Edge or Chrome):
   python docs/guide/demo.py <folder>

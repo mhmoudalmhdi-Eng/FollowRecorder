@@ -1,0 +1,8 @@
+# Text files are kept with LF line endings in the repository (as in 3.5.0).
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.pdf binary
+*.mp4 binary
+*.wav binary
+*.bin binary

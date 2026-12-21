@@ -19,6 +19,8 @@ Get-ChildItem publish -Filter '*.pdb' | Remove-Item -Force -ErrorAction Silently
 Copy-Item README-ar.txt, THIRD-PARTY-NOTICES.txt publish
 
 New-Item -ItemType Directory dist | Out-Null
+$notes = "docs\RELEASE-NOTES-$version.md"
+if (Test-Path $notes) { Copy-Item $notes dist } else { Write-Host "No release notes: $notes" }
 $guide = "docs\FollowRecorder-$version-Guide-ar.pdf"
 if (Test-Path $guide) { Copy-Item $guide dist } else { Write-Host "No guide for this version: $guide" }
 $video = "docs\FollowRecorder-$version-Tutorial-en.mp4"   # not in Git; BUILD.txt says how to make it
