@@ -27,8 +27,16 @@ $video = "docs\FollowRecorder-$version-Tutorial-en.mp4"   # not in Git; BUILD.tx
 if (Test-Path $video) { Copy-Item $video dist } else { Write-Host "No tutorial video: $video" }
 $zip = "dist\FollowRecorder-$version-Windows-x64.zip"
 Write-Host '== ZIP'
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory("$PSScriptRoot\publish", "$PSScriptRoot\$zip")
+# Entry names with '/' (ZipFile.CreateFromDirectory in Windows PowerShell 5.1 writes '\', which other unzip tools misread).
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$root = (Resolve-Path publish).Path
+$archive = [IO.Compression.ZipFile]::Open("$PSScriptRoot\$zip", 'Create')
+try {
+    Get-ChildItem publish -Recurse -File | ForEach-Object {
+        $name = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $_.FullName, $name, 'Optimal') | Out-Null
+    }
+} finally { $archive.Dispose() }
 # The source as committed (git archive: no bin, obj, publish or dist). Uncommitted changes are not in it.
 if (Get-Command git -ErrorAction SilentlyContinue) {
     if (git status --porcelain) { Write-Host 'Warning: uncommitted changes are not in the source ZIP.' }
