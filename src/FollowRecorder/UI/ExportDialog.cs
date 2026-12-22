@@ -14,8 +14,9 @@ sealed class ExportDialog : Window
     private readonly EditState edit;
     private CancellationTokenSource? cancel;
     private readonly List<(string Key, AspectRatio Aspect, bool IsGif, bool Selected, Border Card, Border Check, TextBlock Sub)> targets = [];
-    private int side, fps, quality;
-    private VideoCodec codec = VideoCodec.H264;
+    /// <summary>4.1: the Size chosen on the Record page (0 = as on the screen); an imported video keeps its own size.</summary>
+    private readonly int side;
+    private int fps;
     private bool srt;
     private string folder;
     private readonly ProgressBar bar = new() { Height = 6, Maximum = 1, Visibility = Visibility.Collapsed };
@@ -30,9 +31,8 @@ sealed class ExportDialog : Window
         Width = 600; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Ui.Prepare(this); ShowInTaskbar = false;
 
-        var p = Settings.Now.Current; side = p.ShortSide; fps = project.SeparateCursor ? Math.Max(p.Fps, project.Fps) : project.Fps; quality = p.Quality; codec = p.Codec;
-        if (side == 0 && !project.SeparateCursor) side = Math.Clamp(Math.Min(project.Width, project.Height), 480, 2160);
-        if (!project.SeparateCursor) side = Math.Clamp(Math.Min(project.Width, project.Height), 480, 2160);
+        var p = Settings.Now.Current; fps = project.SeparateCursor ? Math.Max(p.Fps, project.Fps) : project.Fps;
+        side = project.SeparateCursor ? p.ShortSide : Math.Clamp(Math.Min(project.Width, project.Height), 480, 2160);
         string parent = Path.GetDirectoryName(project.Folder.TrimEnd('\\', '/')) ?? Settings.Now.Folder;
         folder = Directory.Exists(parent) ? parent : Settings.Now.Folder;
 
@@ -72,27 +72,16 @@ sealed class ExportDialog : Window
             grid.Children.Add(card);
         }
 
-        AddTarget("reels", "Reels / TikTok / Shorts", $"9:16 · {side}p", Icons.Frame, new AspectRatio(9, 16), false, edit.Aspect == new AspectRatio(9, 16));
-        AddTarget("yt", "YouTube", $"16:9 · {side}p", Icons.Play, new AspectRatio(16, 9), false, edit.Aspect == new AspectRatio(16, 9));
-        AddTarget("post", "Instagram / LinkedIn", $"4:5 · {side}p", Icons.AppWindow, new AspectRatio(4, 5), false, edit.Aspect == new AspectRatio(4, 5));
+        AddTarget("reels", "Reels / TikTok / Shorts", "9:16", Icons.Frame, new AspectRatio(9, 16), false, edit.Aspect == new AspectRatio(9, 16));
+        AddTarget("yt", "YouTube", "16:9", Icons.Play, new AspectRatio(16, 9), false, edit.Aspect == new AspectRatio(16, 9));
+        AddTarget("post", "Instagram / LinkedIn", "4:5", Icons.AppWindow, new AspectRatio(4, 5), false, edit.Aspect == new AspectRatio(4, 5));
         AddTarget("gif", Loc.T("Animated GIF", "صورة متحركة GIF"), Loc.T("For quick sharing", "للمشاركة السريعة"), Icons.Image, edit.Aspect, true, false);
 
         var place = Ui.Text("‎" + folder, 12, dim: true); place.MaxWidth = 270; place.TextWrapping = TextWrapping.NoWrap; place.TextTrimming = TextTrimming.CharacterEllipsis;
-        int[] sides = [.. new[] { 720, 1080, 1440, 2160, side }.Distinct().Order()];
-
-        var resChoices = new List<(string, int)> { (Loc.T("Native 1:1 (sharpest)", "الأصلية 1:1 (أعلى حدّة)"), 0) };
-        foreach (var s in sides.Where(x => x > 0)) resChoices.Add(($"{s}p", s));
-
         form = Ui.Stack(14,
             Ui.Card(Loc.T("Export platforms", "اختر المنصات للتصدير دفعة واحدة"), grid),
             Ui.Card(Loc.T("Output settings", "إعدادات التصدير"),
-                Ui.Row(Loc.T("Resolution", "الدقة"), Ui.Combo(resChoices, side, v => { side = v; Refresh(); }, 196)),
                 Ui.Row(Loc.T("Frames per second", "الإطارات في الثانية"), Ui.Combo(new[] { 24, 30, 60, fps }.Distinct().Order().Select(f => ($"{f}", f)), fps, v => { fps = v; Refresh(); }, 170)),
-                Ui.Row(Loc.T("Quality", "الجودة"), Ui.Choices([(Loc.T("Small", "أصغر"), 0), (Loc.T("Balanced", "متوازنة"), 1), (Loc.T("Best", "أعلى جودة"), 2)], quality, v => { quality = v; Refresh(); }, 10)),
-                Ui.Row(Loc.T("Video codec", "نوع الفيديو"), Ui.Combo([
-                    ("H.264", VideoCodec.H264),
-                    ("H.265 / HEVC", VideoCodec.Hevc),
-                    (Loc.T("Full Color 4:4:4", "ألوان كاملة 4:4:4"), VideoCodec.Hevc444)], codec, v => { codec = v; Refresh(); }, 196)),
                 edit.Captions.Count > 0 ? Ui.Row(Loc.T("Save captions SRT", "حفظ ملف الترجمة SRT"), Ui.Switch(false, v => srt = v)) : null,
                 Ui.Row(Loc.T("Even loudness (-14 LUFS)", "توحيد الصوت (-14 LUFS)"), Ui.Switch(edit.EvenLoudness, v => edit.EvenLoudness = v)),
                 Ui.Row(Loc.T("Folder", "المجلد"), Ui.Line(8, place, Ui.SvgButton(Icons.Folder, null, () =>
@@ -123,11 +112,9 @@ sealed class ExportDialog : Window
             if (!item.IsGif)
             {
                 var (ow, oh) = side == 0
-                    ? VideoFormats.NativeOutput(project.Width, project.Height, item.Aspect)
+                    ? VideoFormats.ScreenOutput(project.Width, project.Height, item.Aspect)
                     : VideoFormats.OutputSize(item.Aspect, side);
-                item.Sub.Text = side == 0
-                    ? $"{item.Aspect.W}:{item.Aspect.H} · {ow}×{oh} (1:1)"
-                    : $"{item.Aspect.W}:{item.Aspect.H} · {ow}×{oh}";
+                item.Sub.Text = $"{item.Aspect.W}:{item.Aspect.H} · {Ui.Pixels(ow, oh)}";
             }
         }
         int n = targets.Count(s => s.Selected);
@@ -139,10 +126,9 @@ sealed class ExportDialog : Window
         if (firstVid.Card != null && length > 0)
         {
             var (ew, eh) = side == 0
-                ? VideoFormats.NativeOutput(project.Width, project.Height, firstVid.Aspect)
+                ? VideoFormats.ScreenOutput(project.Width, project.Height, firstVid.Aspect)
                 : VideoFormats.OutputSize(firstVid.Aspect, side);
-            int mean = VideoFileWriter.Bitrate(ew, eh, fps, codec, quality);
-            rateNote = $" · ≈{mean * length / 8e6:0.0} MB ({mean / 1e6:0.0} Mbit/s)";
+            rateNote = $" · {Ui.Pixels(ew, eh)}" + (side == 0 ? Loc.T(", exactly as on the screen", " مطابق للشاشة") : "");
         }
         status.Text = n == 0 ? Loc.T("Choose at least one format.", "اختر صيغة واحدة على الأقل.")
             : Loc.T($"Length {Ui.Time(length)} · {n} output(s){rateNote}", $"المدة {Ui.Time(length)} · {n} ملفات للتصدير{rateNote}");
@@ -177,7 +163,7 @@ sealed class ExportDialog : Window
                 if (job.IsGif)
                     await Task.Run(() => GifExporter.Run(project, edit, a, path, progress, token), token);
                 else
-                    await Task.Run(() => Exporter.Run(project, edit, new ExportOptions(path, a, side, fps, codec, quality), progress, token, Settings.Now.AllowHardwareEncoder), token);
+                    await Task.Run(() => Exporter.Run(project, edit, new ExportOptions(path, a, side, fps, VideoCodec.H264, 2), progress, token, Settings.Now.AllowHardwareEncoder), token);
 
                 done.Children.Add(Ui.Row($"‎{Path.GetFileName(path)}",
                     Ui.Line(6, Ui.SvgButton(Icons.Play, null, () => Shell.Open(path)).Tip(Loc.T("Play", "تشغيل")),

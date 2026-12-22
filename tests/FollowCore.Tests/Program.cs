@@ -365,6 +365,16 @@ Check(VideoFormats.PlatformOutputSize(603, 1072) == (604, 1072), "platform copy 
 Check(VideoFormats.PlatformOutputSize(1920, 1080) == (1280, 720), "platform copy 16:9 is 720p");
 // ---------- 3.2.0 native / peak-VBR / skipped-frame logic ----------
 Check(VideoFormats.NativeOutput(1920, 1080, new(9, 16)) == (604, 1072), "native 9:16 from FHD is 604x1072");
+// 4.1: "as on the screen" doubles every pixel when the encoder can take it, so 4:2:0 keeps each pixel's own colour.
+Check(VideoFormats.ScreenOutput(1920, 1080, new(4, 5)) == (1728, 2160), "4:5 from FHD is 864x1080 doubled (4.1)");
+Check(VideoFormats.ScreenOutput(1920, 1080, new(16, 9)) == (3840, 2160), "FHD whole screen is doubled to 4K (4.1)");
+Check(VideoFormats.ScreenOutput(2560, 1440, new(16, 9)) == (2560, 1440), "1440p wide would pass 4096, stays 1:1 (4.1)");
+Check(VideoFormats.ScreenOutput(3840, 2160, new(1, 1)) == (2160, 2160), "4K square stays 1:1 (4.1)");
+Check(VideoFormats.ScreenScale(2048, 2048) == 1 && VideoFormats.ScreenScale(2048, 1152) == 2, "doubling respects the H.264 frame-size limit, not only the side (4.1)");
+Check(VideoFormats.H264Level(3840, 2160, 60) == 52 && VideoFormats.H264Level(1728, 2160, 60) == 51 && VideoFormats.H264Level(1920, 1080, 60) == 42, "H.264 levels (4.1)");
+Check(VideoFormats.SnapToOutput(new RectD(10.3, 5.8, 864, 1080), 1920, 1100, 1728, 2160) == new RectD(10.5, 6, 864, 1080), "2x frame moves in half pixels (4.1)");
+Check(VideoFormats.SnapToOutput(new RectD(1055.9, 0, 864, 1080), 1920, 1080, 1728, 2160) == new RectD(1056, 0, 864, 1080), "2x frame stays on the screen (4.1)");
+{ var zoomed = new RectD(10.3, 5.8, 480, 600); Check(VideoFormats.SnapToOutput(zoomed, 1920, 1080, 1728, 2160) == zoomed, "a zoomed frame is not snapped (4.1)"); }
 Check(VideoFormats.NativeFits(1920, 1080, new(9, 16)), "native 9:16 FHD fits encoder limit");
 Check(VideoFormats.NativeOutput(1920, 1080, new(1, 1)) == (1080, 1080), "native square from FHD is 1080x1080");
 Check(VideoFormats.NativeFits(1920, 1080, new(1, 1)), "native square FHD fits");

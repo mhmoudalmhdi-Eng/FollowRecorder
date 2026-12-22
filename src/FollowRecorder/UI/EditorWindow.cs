@@ -819,8 +819,7 @@ sealed class EditorWindow : Window
                 project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Follow the mouse", "تتبع الفأرة"), Ui.Switch(Edit.Follow, v => Do(s => s.Follow = v))),
                 project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Frame calmness", "هدوء حركة الإطار"), Ui.Slider(CameraRig.MinPanSeconds, CameraRig.MaxPanSeconds, Edit.FramePanSeconds > 0 ? CameraRig.ClampPanSeconds(Edit.FramePanSeconds) : 0.22, v => $"{v:0.00}s", v => Do(s => s.FramePanSeconds = Math.Round(v, 2), "pan"), 110, 0.01)),
                 project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Smoothness", "نعومة الحركة"), Ui.Slider(0.5, 2.0, Math.Clamp(Edit.Smoothness, 0.5, 2.0), v => $"{v:0.0}", v => Do(s => s.Smoothness = v, "smooth"), 110)),
-                project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Room ahead", "المسافة أمام الفأرة"), Ui.Slider(5, 40, Edit.EdgeMargin * 100, v => $"{v:0}%", v => Do(s => s.EdgeMargin = v / 100, "margin"), 110, 5)),
-                Ui.Row(Loc.T("Lock 1:1 pixels while panning", "تثبيت البكسل 1:1 أثناء التحريك"), Ui.Switch(Edit.CrispPan, v => Do(s => s.CrispPan = v)))));
+                project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Room ahead", "المسافة أمام الفأرة"), Ui.Slider(5, 40, Edit.EdgeMargin * 100, v => $"{v:0}%", v => Do(s => s.EdgeMargin = v / 100, "margin"), 110, 5))));
     }
 
     private UIElement ZoomPanel()

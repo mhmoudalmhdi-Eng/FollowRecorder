@@ -28,6 +28,7 @@ static class Program
                 case "fidelity": return Fidelity.Run(dir);
                 case "master": return Fidelity.Master(dir);
                 case "throughput": return Fidelity.Throughput(dir);
+                case "screenmatch": return ScreenMatch.Run(dir, a[2], double.Parse(a[3]), double.Parse(a[4]), a.Length > 5 && a[5].EndsWith(".mp4") ? a[5] : null, !a.Contains("sw"), a.Contains("whole"));
                 case "quality": Quality(dir); break;
                 case "hooks": Hooks(); break;
                 case "devices": Devices(dir); break;

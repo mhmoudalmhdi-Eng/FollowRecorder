@@ -124,6 +124,14 @@ sealed class Compositor(Gpu gpu) : IDisposable
             bool isStill = lastCrops.TryGetValue(cropKey, out var prevCrop) && prevCrop == s.Crop;
             lastCrops[cropKey] = s.Crop;
             float srcW = source.Right - source.Left, srcH = source.Bottom - source.Top;
+            // 4.1: a whole number of video pixels per screen pixel, starting on a whole video pixel: copied, never resampled.
+            float whole = MathF.Round(dest.Width / Math.Max(1, srcW));
+            if (whole >= 2 && Math.Abs(srcW * whole - dest.Width) < 0.05f && Math.Abs(srcH * whole - dest.Height) < 0.05f
+                && Math.Abs(source.Left * whole - MathF.Round(source.Left * whole)) < 0.01f && Math.Abs(source.Top * whole - MathF.Round(source.Top * whole)) < 0.01f)
+            {
+                d.DrawBitmap(s.Screen, new RawRectF(dest.Left, dest.Top, dest.Right, dest.Bottom), 1, InterpolationMode.NearestNeighbor, source, null);
+                goto drawn;
+            }
             bool exactScale = Math.Abs(srcW - dest.Width) < 0.05f && Math.Abs(srcH - dest.Height) < 0.05f;
             bool aligned = Math.Abs(source.Left - MathF.Round(source.Left)) < 0.01f && Math.Abs(source.Top - MathF.Round(source.Top)) < 0.01f;
             if (exactScale && (aligned || isStill))
@@ -142,6 +150,7 @@ sealed class Compositor(Gpu gpu) : IDisposable
                 // popped in and out as zoom crossed 1.04x.
                 d.DrawBitmap(s.Screen, new RawRectF(dest.Left, dest.Top, dest.Right, dest.Bottom), 1, InterpolationMode.HighQualityCubic, source, null);
             }
+            drawn:;
         }
         else
         {

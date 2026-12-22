@@ -42,6 +42,20 @@ static class UiTests
     private static T Private<T>(object o, string field) => (T)o.GetType().GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(o)!;
     private static void Call(object o, string method, params object[] args) => o.GetType().GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(o, args);
 
+    /// <summary>4.1: the Size list (as on the screen, 1080p, 720p) is there, starts at the screen and changes the setting.</summary>
+    private static void SizeList(MainWindow w, string lang)
+    {
+        ComboBox? List() => Find<ComboBox>(w).FirstOrDefault(x => x.Items.Contains("1080p"));
+        Check(List() is { Items.Count: 3, SelectedIndex: 0 }, "size list: three sizes, as on the screen first");
+        foreach (var (index, side) in new[] { (1, 1080), (2, 720), (0, 0) })
+        {
+            if (List() is not { } list) { Check(false, "size list is there"); return; }
+            list.SelectedIndex = index; Pump(.3);
+            Check(Settings.Now.Current.ShortSide == side && List()?.SelectedIndex == index, $"size list: choice {index} sets {side}");
+            if (side == 720) Shot(w, $"{lang}-record-more-720");
+        }
+    }
+
     private static void More(bool on) => Settings.Now.MoreOptionsOpen = on;
 
     public static int Run(string folder)
@@ -55,7 +69,7 @@ static class UiTests
             var w = new MainWindow(); OffScreen(w); w.Show(); Pump(.5);
             Shot(w, $"{lang}-record");
             w.SetSidebarCollapsed(true); Pump(.45); Shot(w, $"{lang}-record-collapsed"); w.SetSidebarCollapsed(false); Pump(.45);
-            More(true); w.Height = 1500; w.Go(0); Shot(w, $"{lang}-record-more"); More(false); w.Height = 780; w.Go(0); w.Notice(Loc.T("Saved: Reels 2026-12-14", "اتحفظ: Reels 2026-12-14"), Ui.Green, (Loc.T("Edit", "تحرير"), () => { }), (Loc.T("Folder", "المجلد"), () => { })); Shot(w, $"{lang}-record-video");
+            More(true); w.Height = 1500; w.Go(0); Shot(w, $"{lang}-record-more"); SizeList(w, lang); More(false); w.Height = 780; w.Go(0); w.Notice(Loc.T("Saved: Reels 2026-12-14", "اتحفظ: Reels 2026-12-14"), Ui.Green, (Loc.T("Edit", "تحرير"), () => { }), (Loc.T("Folder", "المجلد"), () => { })); Shot(w, $"{lang}-record-video");
             w.Go(1); Pump(1.2); Shot(w, $"{lang}-library"); w.Go(3); Shot(w, $"{lang}-shots"); w.Go(2); Shot(w, $"{lang}-settings");
             SettingsPage.Section = 1; w.Go(2); Shot(w, $"{lang}-shortcuts"); SettingsPage.Section = 0;
             // A program as the thing to record: the record page shows it and its options, the picker lists it.
@@ -73,7 +87,8 @@ static class UiTests
             Check(Private<PreviewPlayer>(e, "player").Bitmap != null, "preview shows a picture");
             for (int tab = 0; tab < 6; tab++) { e.GetType().GetField("tab", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(e, tab); Call(e, "Build"); if (tab == 1) { Private<PreviewPlayer>(e, "player").Seek(6.65); Private<Timeline>(e, "line").SelectItem(new TrackItem(TrackKind.Zoom, 0)); } Shot(e, $"{lang}-editor{tab}"); }
             if (lang == "ar") Use(e, project);
-            e.Close(); var x = new ExportDialog(w, project, project.Edit.Clone()) { Owner = null }; OffScreen(x); x.Show(); Shot(x, $"{lang}-export"); x.Close(); w.CloseForRebuild();
+            e.Close(); var x = new ExportDialog(w, project, project.Edit.Clone()) { Owner = null }; OffScreen(x); x.Show(); Shot(x, $"{lang}-export"); x.Close();
+            s.Current.ShortSide = 720; x = new ExportDialog(w, project, project.Edit.Clone()) { Owner = null }; Check(Private<int>(x, "side") == (project.SeparateCursor ? 720 : Math.Clamp(Math.Min(project.Width, project.Height), 480, 2160)), "export window uses the chosen size"); OffScreen(x); x.Show(); Shot(x, $"{lang}-export-720"); x.Close(); s.Current.ShortSide = 0; w.CloseForRebuild();
         }
         // Pictures of the screen leave the frame out, so it is made visible to them for a moment to see that it is really painted.
         using (var frame = new FrameOverlay { Aspect = new(9, 16), SafeZones = true })
@@ -138,8 +153,14 @@ static class UiTests
                 {
                     double length = MediaFile.Duration(mp4); var (size, _) = MediaFile.VideoInfo(mp4); var c = s.Current;
                     var want = AutoExport.OptionsFor(RecordingProject.Load(saved.Path), recordings, c.ShortSide, c.Fps, c.Codec, c.Quality);
-                    Check(Math.Abs(length - saved.Duration) < .2 && size.Width * want.Aspect.H == size.Height * want.Aspect.W, $"automatic MP4 {size.Width}x{size.Height} {length:0.00}s for a {saved.Duration:0.00}s recording, shape {want.Aspect}");
+                    var full = RecordingProject.Load(saved.Path); Check(Math.Abs(length - saved.Duration) < .2 && size == want.SizeFor(full.Width, full.Height), $"automatic MP4 {size.Width}x{size.Height} {length:0.00}s for a {saved.Duration:0.00}s recording, shape {want.Aspect}");
                     Console.WriteLine("mp4 " + mp4);
+                    foreach (int side in new[] { 1080, 720 })
+                    {
+                        string sized = Path.Combine(dir, $"size-{side}.mp4"); var o = want with { Path = sized, ShortSide = side };
+                        Exporter.Run(full, full.Edit, o, null, default); var (got, _) = MediaFile.VideoInfo(sized);
+                        Check(got == o.SizeFor(full.Width, full.Height) && Math.Min(got.Width, got.Height) == side && Math.Abs(MediaFile.Duration(sized) - saved.Duration) < .2, $"size {side}p gives {got.Width}x{got.Height}");
+                    }
                 }
             }
             w.CloseForRebuild();

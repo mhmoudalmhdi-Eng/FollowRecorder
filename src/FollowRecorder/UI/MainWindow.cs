@@ -653,7 +653,7 @@ sealed class MainWindow : Window
                 "YouTube" => Loc.T("YouTube 16:9", "يوتيوب سلس"),
                 _ => preset.Name
             };
-            string tag = preset.ShortSide == 0 ? "1:1" : preset.ShortSide >= 1440 ? "2K" : $"{preset.Fps}f";
+            string tag = preset.WholeScreen ? $"{preset.Fps}f" : $"{preset.AspectW}:{preset.AspectH}";
             var dot = new Border
             {
                 Width = 8, Height = 8, CornerRadius = new CornerRadius(4),

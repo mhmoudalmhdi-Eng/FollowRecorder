@@ -61,6 +61,30 @@ public static class VideoFormats
                 Math.Min(Even(ch * k), Math.Max(2, screenH & ~1)));
     }
 
+    /// <summary>
+    /// 4.1: how many video pixels show one screen pixel (each way) in an "as on the screen" export: 2 when the
+    /// encoder can take it, otherwise 1. MP4 (4:2:0) stores one colour sample per 2x2 video pixels, so at 1:1 thin
+    /// coloured lines and ClearType text lose their colour; at 2x every screen pixel has its own colour sample.
+    /// </summary>
+    public static int ScreenScale(int nativeW, int nativeH)
+        => Math.Max(nativeW, nativeH) * 2 <= MaxSide && Macroblocks(nativeW * 2, nativeH * 2) <= 36_864 ? 2 : 1;
+
+    /// <summary>Output size of an "as on the screen" export: the native frame, every screen pixel doubled when possible.</summary>
+    public static (int w, int h) ScreenOutput(int screenW, int screenH, AspectRatio aspect)
+    {
+        var (w, h) = NativeOutput(screenW, screenH, aspect); int k = ScreenScale(w, h);
+        return (w * k, h * k);
+    }
+
+    private static int Macroblocks(int w, int h) => (w + 15) / 16 * ((h + 15) / 16);
+
+    /// <summary>Lowest H.264 level (x10) from 4.2 up whose frame size and speed limits fit this video.</summary>
+    public static int H264Level(int width, int height, int fps)
+    {
+        int mb = Macroblocks(width, height); long rate = (long)mb * fps;
+        return mb <= 8_704 && rate <= 522_240 ? 42 : mb <= 22_080 && rate <= 589_824 ? 50 : mb <= 36_864 && rate <= 983_040 ? 51 : 52;
+    }
+
     /// <summary>Whether Native can use a pixel-for-pixel crop without reducing a large source to the encoder limit.</summary>
     public static bool NativeFits(int screenW, int screenH, AspectRatio aspect)
     {
@@ -195,6 +219,19 @@ public static class VideoFormats
                 Math.Clamp(Math.Round(area.Y), 0, screenH - outH),
                 outW, outH);
         return area;
+    }
+
+    /// <summary>
+    /// 4.1: for a whole-number scale (1x, 2x…) move the frame onto whole output pixels, so every screen pixel covers
+    /// exactly scale x scale video pixels, also while the frame moves (at 2x it moves in half-pixel steps).
+    /// </summary>
+    public static RectD SnapToOutput(RectD area, int screenW, int screenH, int outW, int outH)
+    {
+        double k = outW / Math.Max(1, area.W), n = Math.Round(k);
+        if (n < 1 || Math.Abs(area.W * n - outW) > 0.1 || Math.Abs(area.H * n - outH) > 0.1) return area;
+        double w = outW / n, h = outH / n;
+        if (w > screenW || h > screenH) return area;
+        return new RectD(Math.Clamp(Math.Round(area.X * n) / n, 0, screenW - w), Math.Clamp(Math.Round(area.Y * n) / n, 0, screenH - h), w, h);
     }
 
     /// <summary>Frame size after applying an extra zoom factor (smaller frame = more zoom), ratio exact.</summary>

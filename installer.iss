@@ -1,6 +1,6 @@
 ; Installs for the current user, so no administrator password is needed.
 #ifndef Version
-  #define Version "4.0.1"
+  #define Version "4.1.0"
 #endif
 [Setup]
 AppId={{6B0C7F0E-52B4-4C0B-9B7E-2F3C1D0A91E4}

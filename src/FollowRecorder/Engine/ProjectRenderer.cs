@@ -170,9 +170,10 @@ sealed class ProjectRenderer : IDisposable
         }
 
         var crop = wholeScreen ? new RectD(0, 0, project.Width, project.Height) : camera.At(t);
-        // 3.3.1 / 3.4.0: fractional crop while moving unless CrispPan is enabled for pixel-locked pans.
-        if (!wholeScreen && edit.CrispPan && edit.Canvas.Background == CanvasBackground.None)
-            crop = VideoFormats.SnapNativeCrop(crop, project.Width, project.Height, output.Width, output.Height);
+        // 4.1: at a whole-number scale the frame always sits on whole output pixels, moving or not, so the
+        // text never turns soft during a pan and sharp again after it.
+        if (!wholeScreen && edit.Canvas.Background == CanvasBackground.None)
+            crop = VideoFormats.SnapToOutput(crop, project.Width, project.Height, output.Width, output.Height);
         double baseW = Math.Min(project.Width, project.Height * edit.Aspect.Value) * Math.Clamp(edit.FrameScale, 0.1, 1);
         double zoomLevel = wholeScreen ? 1.0 : Math.Max(1.0, baseW / Math.Max(1.0, crop.W));
 
@@ -728,11 +729,11 @@ sealed class SoundMix : IDisposable
 
 sealed record ExportOptions(string Path, AspectRatio Aspect, int ShortSide, int Fps, VideoCodec Codec, int Quality)
 {
-    /// <summary>ShortSide == 0 outputs True Native 1:1 pixels for the recorded screen and aspect.</summary>
+    /// <summary>ShortSide == 0 is "as on the screen": the recorded pixels, each one doubled when the encoder can take it (4.1).</summary>
     public Size SizeFor(int sourceW = 0, int sourceH = 0)
     {
         var (w, h) = ShortSide == 0 && sourceW > 0 && sourceH > 0
-            ? VideoFormats.NativeOutput(sourceW, sourceH, Aspect)
+            ? VideoFormats.ScreenOutput(sourceW, sourceH, Aspect)
             : VideoFormats.OutputSize(Aspect, ShortSide == 0 ? 1080 : ShortSide);
         return new Size(w, h);
     }
@@ -753,10 +754,10 @@ static class Exporter
         double totalDuration = OutputTimeline.Total(edit, edits);
         int total = Math.Max(1, (int)Math.Round(totalDuration * options.Fps));
         var size = options.SizeFor(project.Width, project.Height);
+        var native = VideoFormats.NativeOutput(project.Width, project.Height, options.Aspect);
         (int W, int H)? exactBase = options.ShortSide == 0
             && VideoFormats.NativeFits(project.Width, project.Height, options.Aspect)
-            && size.Width <= project.Width && size.Height <= project.Height
-            ? (size.Width, size.Height) : null;
+            && native.w <= project.Width && native.h <= project.Height ? native : null;
         string temp = options.Path + ".exporting.mp4"; var watch = System.Diagnostics.Stopwatch.StartNew();
         double gain = SoundMix.LoudnessGain(project, edit, cancel);
         bool keepTemp = false; string gpuName = "";
@@ -765,8 +766,7 @@ static class Exporter
             using (var gpu = Gpu.Fastest())
             using (var renderer = new ProjectRenderer(gpu, project, edit, exactBase))
             using (var mix = new SoundMix(project, edit) { Gain = gain })
-            using (var writer = VideoFileWriter.Create(gpu, temp, size.Width, size.Height, options.Fps, options.Codec,
-                VideoFileWriter.Bitrate(size.Width, size.Height, options.Fps, options.Codec, options.Quality), mix.HasSound, false, VideoFormats.KeyframeSeconds(options.Quality), hardware, options.Quality, realTime: false))
+            using (var writer = OpenWriter(gpu, temp, options, ref size, new Size(native.w, native.h), mix.HasSound, hardware))
             using (var pool = new TexturePool(gpu, size.Width, size.Height))
             {
                 gpuName = gpu.AdapterName;
@@ -803,6 +803,19 @@ static class Exporter
             AppLog.Write($"Exported '{System.IO.Path.GetFileName(options.Path)}' {size.Width}x{size.Height}@{options.Fps} on {gpuName} {totalDuration:0.0}s in {watch.Elapsed.TotalSeconds:0.0}s, gain {20 * Math.Log10(gain):0.0} dB");
         }
         catch { if (!keepTemp) { try { File.Delete(temp); } catch { } } throw; }
+    }
+
+    /// <summary>4.1: an encoder that refuses the doubled picture gets the screen's own size instead, so there is always a video.</summary>
+    private static VideoFileWriter OpenWriter(Gpu gpu, string path, ExportOptions o, ref Size size, Size native, bool sound, bool hardware)
+    {
+        VideoFileWriter Open(Size s) => VideoFileWriter.Create(gpu, path, s.Width, s.Height, o.Fps, o.Codec, VideoFileWriter.Bitrate(s.Width, s.Height, o.Fps, o.Codec, o.Quality),
+            sound, false, VideoFormats.KeyframeSeconds(o.Quality), hardware, o.Quality, realTime: false);
+        try { return Open(size); }
+        catch (InvalidOperationException e) when (o.ShortSide == 0 && size != native)
+        {
+            AppLog.Write($"Doubled export {size.Width}x{size.Height} refused ({e.InnerException?.Message}); using {native.Width}x{native.Height}.");
+            size = native; return Open(size);
+        }
     }
 
     /// <summary>Render a single PNG thumbnail at source time t.</summary>

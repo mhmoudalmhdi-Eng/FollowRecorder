@@ -15,10 +15,11 @@ sealed class Profile
     /// <summary>0:0 records the whole monitor without following.</summary>
     public int AspectW { get; set; } = 9;
     public int AspectH { get; set; } = 16;
-    public int ShortSide { get; set; } = 720; // platform-sized by default: FHD crops hold ~603px of real detail at 9:16
-    public int Fps { get; set; } = 30;
+    /// <summary>4.1: 0 = as on the screen (the default); the Size list also offers 1080 and 720.</summary>
+    public int ShortSide { get; set; }
+    public int Fps { get; set; } = 60;
     public VideoCodec Codec { get; set; } = VideoCodec.H264;
-    public int Quality { get; set; } = 1;
+    public int Quality { get; set; } = 2;
     public double FrameScale { get; set; } = 1;
     public bool Cursor { get; set; } = true;
     public double CursorScale { get; set; } = 1.4;
@@ -57,14 +58,10 @@ sealed class Profile
 
     public static List<Profile> BuiltIn() =>
     [
-        // Reels: 720x1280. A 9:16 crop of an FHD screen holds only ~603x1072 real
-        // pixels, so 1080x1920 was a 1.8x upscale — bigger file, softer after the
-        // platform re-compresses. 720 is sharper after upload and far smaller.
-        // 1080 and Native 1:1 stay available in Video settings.
-        new() { Name = "Reels", ShortSide = 720, Fps = 30, Quality = 1 },
-        new() { Name = "YouTube", AspectW = 16, AspectH = 9, ShortSide = 1080, Fps = 60, SafeZones = false },
-        // Detailed stays archival (Native 1:1 + Best + Full Color 4:4:4 when FFmpeg is available) at 30 fps.
-        new() { Name = DetailedName, AspectW = 16, AspectH = 9, ShortSide = 0, Fps = 30, Codec = VideoCodec.Hevc444, Keys = true, Halo = true, CursorScale = 1.7, ZoomFactor = 1.8, Quality = 2, SafeZones = false }
+        // 4.1: the look is the same for all of them (exactly as on the screen); they differ in shape and effects.
+        new() { Name = "Reels" },
+        new() { Name = "YouTube", AspectW = 16, AspectH = 9, SafeZones = false },
+        new() { Name = DetailedName, AspectW = 16, AspectH = 9, Keys = true, Halo = true, CursorScale = 1.7, ZoomFactor = 1.8, SafeZones = false }
     ];
 }
 
@@ -250,6 +247,14 @@ sealed class Settings
             if (wasVideo) OpenEditor = false;
             AutoMp4 = true;
             Version = 40;
+        }
+        if (Version < 41)
+        {
+            // 4.1: one result, the screen exactly as it is, instead of resolution, quality and
+            // codec lists. Every profile starts at it (the Size list can still make it smaller); shape, frames per
+            // second, zoom and cursor stay as they were.
+            foreach (var pr in Presets.Append(c)) (pr.ShortSide, pr.Codec, pr.Quality, pr.CrispPan) = (0, VideoCodec.H264, 2, false);
+            Version = 41;
         }
         c.ZoomSeconds = Math.Clamp(c.ZoomSeconds, 0.5, 6);
         DrawTextMode = Math.Clamp(DrawTextMode, 0, 3);

@@ -19,6 +19,7 @@ tests/EngineTests        Tests on real hardware. They record the desktop for a f
     EngineTests record <folder> video|project <fps> <seconds> <quality> [nodxgi] [sw] [pause] [all] [cam]
     EngineTests recover <folder>
     EngineTests master|fidelity|throughput <folder>   lossless screen master: round trip, PSNR, fps kept
+    EngineTests screenmatch <project> <folder> <start s> <length s> [old.mp4] [sw] [whole]   how close the MP4 is to the screen (project only read)
     EngineTests export <project> <out.mp4> [W:H] [short side] [H264|Hevc|Hevc444]
     python tests/fidelity/analyze.py                  PSNR of an export against the screen
     EngineTests app <folder>       records Notepad with another window on top (close Notepad first)

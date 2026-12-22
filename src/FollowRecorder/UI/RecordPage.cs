@@ -23,7 +23,7 @@ sealed class RecordPage
     private Session Session => window.Session;
     private static Settings S => Settings.Now;
     private static Profile P => Settings.Now.Current;
-    private TextBlock? outputLine, qualityHintText, resHintText, codecHintText;
+    private TextBlock? outputLine;
     private Button? recordButton;
     private StackPanel? frameSlider;
     private Border? micRow;
@@ -53,14 +53,6 @@ sealed class RecordPage
         if (frameSlider != null) Ui.SliderOf(frameSlider).Value = P.FrameScale * 100;
         if (recordButton != null) recordButton.IsEnabled = !Session.Busy;
         if (outputLine != null) outputLine.Text = OutputSummary();
-        if (qualityHintText != null) qualityHintText.Text = QualityHint();
-        if (codecHintText != null) codecHintText.Text = CodecHint();
-        if (resHintText != null)
-        {
-            string? h = ResolutionHint();
-            resHintText.Text = h ?? "";
-            resHintText.Visibility = h == null ? Visibility.Collapsed : Visibility.Visible;
-        }
         updating = false;
     }
 
@@ -79,16 +71,16 @@ sealed class RecordPage
         {
             var o = Session.OutputSize;
             return Loc.T($"After stopping: an MP4 straight away · {o.Width}×{o.Height} · {P.Fps} fps (no editable project)",
-                $"بعد الإيقاف: فيديو MP4 مباشرة · \u2066{o.Width}×{o.Height}\u2069 · {P.Fps} إطار (بدون مشروع للتعديل)");
+                $"بعد الإيقاف: فيديو MP4 مباشرة · {Ui.Pixels(o.Width, o.Height)} · {P.Fps} إطار (بدون مشروع للتعديل)");
         }
         int sw = region?.W ?? mon.Width, sh = region?.H ?? mon.Height;
         var size = new ExportOptions("", Session.Aspect, P.ShortSide, P.Fps, P.Codec, P.Quality).SizeFor(sw, sh);
-        string sharp = P.ShortSide == 0 ? Loc.T(" (original pixels)", " (بكسلات أصلية)") : "";
+        string sharp = P.ShortSide == 0 ? Loc.T(", exactly as on the screen", " مطابق للشاشة") : "";
         string mp4 = S.AutoMp4
-            ? Loc.T($"a ready MP4 {size.Width}×{size.Height}{sharp} · {P.Fps} fps", $"فيديو MP4 جاهز \u2066{size.Width}×{size.Height}\u2069{sharp} · {P.Fps} إطار")
+            ? Loc.T($"a ready MP4 {size.Width}×{size.Height}{sharp} · {P.Fps} fps", $"فيديو MP4 جاهز {Ui.Pixels(size.Width, size.Height)}{sharp} · {P.Fps} إطار")
             : Loc.T("export the MP4 when you like", "تصدّر MP4 متى شئت");
         return Loc.T($"After stopping: {mp4}  +  a lossless project to edit ({sw}×{sh}, up to 60 fps)",
-            $"بعد الإيقاف: {mp4}  +  مشروع بلا فقد للتعديل (\u2066{sw}×{sh}\u2069، حتى 60 إطار)");
+            $"بعد الإيقاف: {mp4}  +  مشروع بلا فقد للتعديل ({Ui.Pixels(sw, sh)}، حتى 60 إطار)");
     }
 
     private enum Area { Follow, Whole, Region }
@@ -218,7 +210,7 @@ sealed class RecordPage
         };
 
         string caption = region != null
-            ? Loc.T($"Custom region {region.W}×{region.H} · fixed", $"منطقة مخصصة \u2066{region.W}×{region.H}\u2069 · ثابتة")
+            ? Loc.T($"Custom region {region.W}×{region.H} · fixed", $"منطقة مخصصة {Ui.Pixels(region.W, region.H)} · ثابتة")
             : P.WholeScreen
             ? Loc.T("The whole screen is recorded", "تُسجَّل الشاشة كاملة")
             : Loc.T($"The frame follows your mouse · {P.AspectW}:{P.AspectH}", $"الإطار يتبع الفأرة · {P.AspectW}:{P.AspectH}");
@@ -452,8 +444,8 @@ sealed class RecordPage
             bool on = preset.Name == P.Name && Same(preset, P);
             string display = preset.Name switch
             {
-                "Reels" => Loc.T("Reels for platforms (720p · 30 fps)", "ريلز للمنصات (720p · 30 إطار)"),
-                "YouTube" => Loc.T("Smooth YouTube (60 fps)", "يوتيوب سلس (60 إطار)"),
+                "Reels" => Loc.T("Reels 9:16", "ريلز 9:16"),
+                "YouTube" => Loc.T("YouTube 16:9", "يوتيوب 16:9"),
                 _ => preset.Name
             };
             var b = Ui.SvgButton(preset.AspectH > preset.AspectW ? Icons.Frame : Icons.Monitor, display, () => Change(() => S.Current = preset.Clone(), true), primary: on, size: 12.5);
@@ -508,72 +500,16 @@ sealed class RecordPage
                 Loc.T("Shown on portrait shapes", "تظهر مع الأشكال الطولية")));
     }
 
-    private string QualityHint()
-    {
-        var size = Session.OutputSize;
-        int mean = VideoFileWriter.Bitrate(size.Width, size.Height, P.Fps, P.Codec, P.Quality);
-        int peak = VideoFormats.EncoderMaxBitrate(mean);
-        string encTag = P.Codec == VideoCodec.Hevc444
-            ? $" · {Ffmpeg444.ActiveEncoderName(S.AllowHardwareEncoder) ?? Loc.T("fallback", "بديل")}"
-            : "";
-        return Loc.T($"Peak-VBR{encTag}: mean {mean / 1e6:0.00}, peak {peak / 1e6:0.00} Mbit/s (≈{mean * 60.0 / 8e6:0} MB/min; encoder may vary under the cap)",
-            $"Peak-VBR{encTag}: متوسط {mean / 1e6:0.00} وذروة {peak / 1e6:0.00} ميجابت/ث (نحو {mean * 60.0 / 8e6:0} ميجا/دقيقة؛ قد يختلف فعليًا تحت السقف)");
-    }
-
-    private string CodecHint()
-    {
-        if (P.Codec == VideoCodec.Hevc444)
-        {
-            if (Ffmpeg444.Available)
-            {
-                string enc = Ffmpeg444.ActiveEncoderName(S.AllowHardwareEncoder) ?? "HEVC 4:4:4";
-                return Loc.T($"{enc}: preserves full color fidelity on thin colored lines, diagrams, and small text. Use 'Upload copy' in Library for social platforms.",
-                             $"{enc}: يحفظ دقة وألوان الخطوط الرفيعة والرسومات والنصوص الصغيرة كاملةً. استخدم «نسخة للرفع» في المكتبة عند النشر على المنصات.");
-            }
-            return Loc.T("FFmpeg not found — recording will fall back to standard HEVC/H.264 until FFmpeg is installed.",
-                         "لم يُعثر على FFmpeg — سيستخدم البرنامج HEVC/H.264 القياسي حتى يُثبَّت FFmpeg.");
-        }
-        return Loc.T("Standard MP4 uses 4:2:0 color subsampling, which softens thin colored lines on dark backgrounds. Choose 'Full Color 4:4:4' for razor-sharp lines and UI text.",
-                     "ملف MP4 القياسي يضغط الألوان (4:2:0) مما يبهّت الخطوط الملونة الرفيعة على الخلفيات الداكنة. اختر «ألوان كاملة 4:4:4» لأوضح خطوط ونصوص.");
-    }
-
-    private string? ResolutionHint()
-    {
-        var mon = Session.CaptureMonitor;
-        if (Session.RegionOn(mon) is { } region)
-            return P.Mode == RecordMode.Project
-                ? Loc.T("Applied on export", "تُطبَّق عند التصدير")
-                : P.ShortSide == 0
-                    ? Loc.T($"{region.W}×{region.H}: the fixed region pixel-for-pixel", $"\u2066{region.W}×{region.H}\u2069: المنطقة الثابتة مطابقة للبكسلات")
-                    : Loc.T($"The fixed {region.W}×{region.H} region is scaled to the chosen size", $"تُعاد تحجيم المنطقة الثابتة \u2066{region.W}×{region.H}\u2069 إلى الحجم المختار");
-        var (nw, nh) = VideoFormats.NativeOutput(mon.Width, mon.Height, Session.Aspect);
-        int nativeShort = Math.Min(nw, nh);
-        return P.Mode == RecordMode.Project
-            ? Loc.T("Applied on export", "تُطبَّق عند التصدير")
-            : P.ShortSide == 0
-                ? (VideoFormats.NativeFits(mon.Width, mon.Height, Session.Aspect)
-                    ? Loc.T($"{nw}×{nh}: pixel-for-pixel at full frame size, zoom off, no studio background", $"{nw}×{nh}: مطابقة للبكسلات مع حجم إطار 100٪ وبدون تقريب أو خلفية استوديو")
-                    : Loc.T($"Source exceeds 4096 px; output is scaled to {nw}×{nh}", $"المصدر يتجاوز 4096 بكسل؛ يُعاد تحجيم الناتج إلى {nw}×{nh}"))
-                : P.ShortSide > nativeShort
-                    ? Loc.T($"Upscales {nw}×{nh} screen pixels — 'Native 1:1' gives sharper lines", $"تُكبّر بكسلات الشاشة (\u2066{nw}×{nh}\u2069) — خيار «الأصلية 1:1» يعطي خطوطًا أحدّ")
-                    : null;
-    }
-
     private UIElement VideoCard()
     {
-        string? resHint = ResolutionHint();
-        var resRow = Ui.Row(Loc.T("Resolution", "الدقة"), Ui.Combo([
-                (Loc.T("Native 1:1 (sharpest)", "الأصلية 1:1 (أعلى حدّة)"), 0),
-                ("720p", 720),
-                ("1080p", 1080),
-                ("1440p (2K)", 1440),
-                ("2160p (4K)", 2160)], P.ShortSide, v => Change(() => P.ShortSide = v, true), width: 196),
-                resHint ?? " ", out resHintText);
-        if (resHint == null && resHintText != null) resHintText.Visibility = Visibility.Collapsed;
-        var qualityRow = Ui.Row(Loc.T("Quality", "الجودة"), Ui.Combo([(Loc.T("Smaller file", "ملف أصغر"), 0), (Loc.T("Balanced", "متوازنة"), 1), (Loc.T("Best", "أعلى جودة"), 2)], P.Quality, v => Change(() => P.Quality = v, true)),
-                QualityHint(), out qualityHintText);
         return Ui.Card(Loc.T("Video", "الفيديو"), Icons.Video,
-            Loc.T("Size, smoothness and file", "الحجم والسلاسة والملف"),
+            Loc.T("Size, background and smoothness", "المقاس والخلفية والسلاسة"),
+            Ui.Row(Loc.T("Size", "المقاس"), Ui.Combo([
+                (Loc.T("As on the screen", "زي الشاشة"), 0), ("1080p", 1080), ("720p", 720)],
+                P.ShortSide, v => Change(() => P.ShortSide = v, true), width: 170),
+                P.ShortSide == 0
+                    ? Loc.T("The sharpest: every pixel with its full colour", "الأوضح: كل بكسل بلونه الكامل")
+                    : Loc.T("A smaller picture, less sharp than the screen", "صورة أصغر وأقل وضوحًا من الشاشة")),
             Ui.Row(Loc.T("Studio background", "خلفية الاستوديو"), Ui.Combo([
                 (Loc.T("None (full frame)", "بدون (ملء الإطار)"), CanvasBackground.None),
                 (Loc.T("Violet Indigo", "بنفسجي نيلي"), CanvasBackground.VioletIndigo),
@@ -582,18 +518,7 @@ sealed class RecordPage
                 (Loc.T("Dark Carbon", "كربون داكن"), CanvasBackground.DarkCarbon),
                 (Loc.T("Blurred Screen", "تمويه الشاشة"), CanvasBackground.BlurredScreen)],
                 P.Canvas.Background, v => Change(() => P.Canvas.Background = v))),
-            resRow,
-            Ui.Row(Loc.T("Frames per second", "الإطارات في الثانية"), Ui.Combo([("24", 24), ("30", 30), ("60", 60)], P.Fps, v => Change(() => P.Fps = v))),
-            qualityRow,
-            Ui.Row(Loc.T("Video codec", "نوع الفيديو"), Ui.Combo([
-                (Loc.T("H.264 (universal)", "H.264 (متوافق مع الكل)"), VideoCodec.H264),
-                (Loc.T("H.265 / HEVC (smaller file)", "H.265 / HEVC (حجم أصغر)"), VideoCodec.Hevc),
-                (Loc.T("Full Color 4:4:4 (sharpest lines & text)", "ألوان كاملة 4:4:4 (أوضح خطوط ونصوص)"), VideoCodec.Hevc444)],
-                P.Codec, v => Change(() => P.Codec = v), width: 230),
-                CodecHint(), out codecHintText),
-            Ui.Row(Loc.T("Lock 1:1 pixels while panning", "تثبيت البكسل 1:1 أثناء حركة الإطار"), Ui.Switch(P.CrispPan, v => Change(() => P.CrispPan = v)),
-                Loc.T("Keeps moving text razor-sharp in Native 1:1; off gives smoother sub-pixel motion",
-                      "يبقي النص متحركًا بأقصى حدّة في الأصلية 1:1؛ إيقافه يعطي حركة أنعم")));
+            Ui.Row(Loc.T("Frames per second", "الإطارات في الثانية"), Ui.Combo([("24", 24), ("30", 30), ("60", 60)], P.Fps, v => Change(() => P.Fps = v))));
     }
 
     private UIElement SoundCard()

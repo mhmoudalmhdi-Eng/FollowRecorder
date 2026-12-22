@@ -776,6 +776,8 @@ static class Ui
     }
 
     /// <summary>1:02:03 for long recordings, 2:03 for short ones.</summary>
+    /// <summary>A picture size that reads width first in Arabic too (WPF ignores the Unicode isolate marks).</summary>
+    public static string Pixels(int w, int h) => $"\u200E{w}\u200E×\u200E{h}\u200E";
     public static string Time(double seconds, bool tenths = false)
     {
         long t = (long)(Math.Max(0, seconds) * 10 + 0.0001), s = t / 10;
