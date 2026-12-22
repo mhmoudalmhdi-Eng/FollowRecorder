@@ -2,7 +2,7 @@
 
 A screen recorder and video editor for Windows, made for tutorials. The frame follows your mouse, and the video looks like the screen itself.
 
-[العربية](#بالعربية) · [What's new](CHANGELOG.md) · [Full guide (Arabic)](README-ar.txt)
+[What's new](CHANGELOG.md) · [Full guide (Arabic)](README-ar.txt) · [العربية](#بالعربية)
 
 ## What it does
 
@@ -84,7 +84,7 @@ Copyright (c) 2026 Mahmoud Mahdi. All rights reserved. The code is published for
 - ترجمة مكتوبة عربية أو إنجليزية تُصنع على جهازك. يُنزَّل نموذج التعرف على الكلام مرة واحدة، ولا يُرسَل صوتك إلى أي مكان.
 - تعليق صوتي وموسيقى، مع تقليل الضوضاء وضبط مستوى الصوت.
 
-واجهة البرنامج بالعربية والإنجليزية، ويعمل على ويندوز 10 و11 (64-bit). الشرح الكامل في [README-ar.txt](README-ar.txt).
+واجهة البرنامج بالعربية والإنجليزية، ويعمل على ويندوز 10 و11 بنظام 64 بت. الشرح الكامل في [README-ar.txt](README-ar.txt).
 
 ### الحقوق
 
