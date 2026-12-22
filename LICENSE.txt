@@ -1,0 +1,14 @@
+Follow Recorder
+Copyright (c) 2026 Mahmoud Mahdi. All rights reserved.
+
+The source code and files in this repository are published for viewing only.
+No permission is given to use, copy, modify, distribute, sublicense or sell
+them, in whole or in part, without prior written permission from the
+copyright holder. The rights that the GitHub Terms of Service give to GitHub
+users (viewing and forking on GitHub) are not affected.
+
+Third-party components keep their own licences: see THIRD-PARTY-NOTICES.txt.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
