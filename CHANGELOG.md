@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.0.1 — 2026-12-22
+
+### Changed
+- **The editor has the look of the new first screen.** Glass cards on the same backdrop: a top bar
+  with the video shape (all shapes, once; it was in the toolbar and again in the Frame tab) and
+  Undo, Redo, Picture and Export; the preview in its own card with one line under it saying what
+  the export will be (shape, length, cuts, zooms, captions, notes; "from the lossless recording"
+  for 4.0 projects) and the Safe area and Whole screen switches; the tabs and their cards in one
+  side card; a round Play button, the editing tools (Split, 2x speed, Blur, Delete) in one group,
+  and the timeline in the bottom card. Tabs are more compact and scroll on short windows.
+- Nothing the editor does changed: every tool, panel, shortcut and the timeline work as before,
+  with old (`screen.mp4`) and new (`screen.frs`) projects.
+
 ## 4.0.0 — 2026-12-21
 
 A new recording engine for projects, built the way professional screen recorders

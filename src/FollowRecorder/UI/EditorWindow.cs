@@ -26,9 +26,9 @@ sealed class EditorWindow : Window
     private readonly DispatcherTimer save = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Image picture = new() { Stretch = Stretch.Fill, FlowDirection = FlowDirection.LeftToRight };
     private readonly Canvas overlay = new() { FlowDirection = FlowDirection.LeftToRight, Background = Brushes.Transparent, ClipToBounds = true };
-    private readonly Grid stage = new() { Margin = new Thickness(16, 16, 16, 46), FlowDirection = FlowDirection.LeftToRight };
+    private readonly Grid stage = new() { FlowDirection = FlowDirection.LeftToRight };
     private readonly ContentControl panel = new() { Focusable = false };
-    private readonly TextBlock clock = Ui.Text("", 13.5), status = Ui.Text("", 12, dim: true), savedPillText;
+    private readonly TextBlock clock = Ui.Text("", 13.5), status = Ui.Text("", 12, dim: true), summary = Ui.Text("", 12, dim: true), savedPillText;
     private readonly Button play, undoButton, redoButton, speedButton;
     private readonly Path playIcon;
     private readonly List<(int Index, Border Card, Path Icon, TextBlock Label)> railTabs = [];
@@ -64,32 +64,44 @@ sealed class EditorWindow : Window
         player = new PreviewPlayer(project, Edit);
         line = new Timeline { Duration = project.Duration, Clicks = project.Events.Clicks, Bookmarks = project.Events.Bookmarks };
 
-        // Top toolbar inside custom chrome
+        // 4.1 look (4.0.1): the same glass cards on the aurora backdrop as the first screen. Only the frame
+        // around the tools changed; every tool, shortcut and panel works as before.
+
+        // ---- top bar: the video shape, then undo / redo / picture and Export ----
         undoButton = Ui.SvgButton(Icons.Undo, null, () => Step(undo, redo)).Tip(Loc.T("Undo (Ctrl+Z)", "تراجع (Ctrl+Z)"));
         redoButton = Ui.SvgButton(Icons.Redo, null, () => Step(redo, undo)).Tip(Loc.T("Redo (Ctrl+Y)", "إعادة (Ctrl+Y)"));
-        var thumbBtn = Ui.SvgButton(Icons.Image, Loc.T("Thumbnail", "صورة مصغّرة"), SaveThumbnail, size: 12.5).Tip(Loc.T("Save current frame as PNG", "حفظ الإطار الحالي كصورة PNG"));
-        var exportBtn = Ui.SvgButton(Icons.Export, Loc.T("Multi-Export", "تصدير متعدد"), Export, primary: true, size: 13);
+        var thumbBtn = Ui.SvgButton(Icons.Image, null, SaveThumbnail, size: 12.5).Tip(Loc.T("Save the current picture as PNG", "حفظ الصورة الحالية PNG"));
+        var exportBtn = Ui.SvgButton(Icons.Export, Loc.T("Export", "تصدير"), Export, primary: true, size: 13.5)
+            .Tip(Loc.T("Export MP4 — one or several shapes at once", "تصدير MP4 — شكل واحد أو عدة أشكال دفعة واحدة"));
+        exportBtn.MinWidth = 118;
 
         savedPillText = new TextBlock { Text = Loc.T("Auto-saved", "محفوظ تلقائيًا"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = p.SuccessBrush };
         var savedPill = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 3, 8, 3), Background = p.BrushOf(p.Success, 0.16), Child = savedPillText, VerticalAlignment = VerticalAlignment.Center };
 
         var titleRight = Ui.Line(10,
             new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(7), Background = p.RecordRedBrush, Child = Icons.Svg(Icons.Frame, 13, Brushes.White, 2.2) },
-            Ui.Text("‎" + project.Name, 14.5, bold: true).With(t => { t.MaxWidth = 240; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }),
+            Ui.Text("‎" + project.Name, 14.5, bold: true).With(t => { t.MaxWidth = 320; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }),
             savedPill);
 
-        topAspectChoices = Ui.Choices([("9:16", (9, 16)), ("16:9", (16, 9)), ("1:1", (1, 1)), ("4:5", (4, 5))],
-            (Edit.AspectW, Edit.AspectH), v => Do(s => (s.AspectW, s.AspectH) = v, "", true), 10);
+        var shapes = new[] { (9, 16), (16, 9), (1, 1), (4, 5), (3, 4), (4, 3), (21, 9) }.ToList();
+        if (!shapes.Contains((Edit.AspectW, Edit.AspectH))) shapes.Add((Edit.AspectW, Edit.AspectH));
+        topAspectChoices = Ui.Choices(shapes.Select(a => ($"‎{a.Item1}:{a.Item2}", a)), (Edit.AspectW, Edit.AspectH), v => Do(s => (s.AspectW, s.AspectH) = v, "", true), 10);
+        topAspectChoices.ToolTip = Loc.T("Shape of the preview. You can export several shapes at once.", "شكل المعاينة. يمكنك تصدير أكثر من شكل دفعة واحدة.");
+        topAspectChoices.VerticalAlignment = VerticalAlignment.Center;
 
-        var subToolbar = new DockPanel { Margin = new Thickness(16, 8, 16, 8) };
-        var leftActions = Ui.Line(8, thumbBtn, undoButton, redoButton, exportBtn);
-        DockPanel.SetDock(leftActions, Dock.Left);
-        subToolbar.Children.Add(leftActions);
-        var centerHolder = new Grid { Children = { topAspectChoices.With(c => c.HorizontalAlignment = HorizontalAlignment.Center) } };
-        subToolbar.Children.Add(centerHolder);
+        var topGrid = new Grid();
+        topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        topGrid.Children.Add(Caption(Loc.T("Shape", "شكل الفيديو")).At(0, 0));
+        topGrid.Children.Add(topAspectChoices.At(0, 1));
+        topGrid.Children.Add(Ui.Line(8, undoButton, redoButton, thumbBtn, new Border { Width = 1, Height = 24, Background = p.BorderHighlightBrush, Margin = new Thickness(4, 0, 4, 0) }, exportBtn)
+            .With(x => x.VerticalAlignment = VerticalAlignment.Center).At(0, 3));
+        var topBar = Ui.GlassPanel(topGrid, radius: 18, padding: new Thickness(14, 8, 10, 8), shadow: false);
 
-        // Right Inspector with vertical icon rail
-        var rail = new StackPanel { Width = 72, Background = p.BgSurfaceBrush, Margin = new Thickness(0, 8, 0, 8) };
+        // ---- side panel: the tabs on the outer edge, their cards beside them, in one glass card ----
+        var rail = new StackPanel { Width = 70, Margin = new Thickness(0, 8, 0, 8) };
         var railItems = new (int Id, string Svg, string Label)[]
         {
             (0, Icons.Frame, Loc.T("Frame", "الإطار")),
@@ -103,26 +115,31 @@ sealed class EditorWindow : Window
         };
         foreach (var (id, svg, lbl) in railItems)
         {
-            var ic = Icons.Svg(svg, 17, p.TextSecondaryBrush);
-            var tx = Ui.Text(lbl, 11, dim: true).With(t => { t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 4, 0, 0); });
+            var ic = Icons.Svg(svg, 16, p.AuroraMutedBrush);
+            var tx = Ui.Text(lbl, 10.5, dim: true).With(t => { t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 3, 0, 0); });
             var b = new Border
             {
-                CornerRadius = new CornerRadius(10), Padding = new Thickness(4, 7, 4, 6), Margin = new Thickness(6, 0, 6, 3),
-                BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Cursor = Cursors.Hand, Focusable = true,
+                CornerRadius = new CornerRadius(11), Padding = new Thickness(3, 6, 3, 5), Margin = new Thickness(7, 0, 7, 2),
+                BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent, Cursor = Cursors.Hand, Focusable = true,
                 Child = Ui.Stack(0, ic, tx)
             };
             b.MouseLeftButtonUp += (_, _) => { tab = id; Build(); };
+            b.MouseEnter += (_, _) => { if (tab != id) b.Background = p.BrushOf(p.IsDark ? Colors.White : p.Accent, 0.08); };
+            b.MouseLeave += (_, _) => { if (tab != id) b.Background = Brushes.Transparent; };
             railTabs.Add((id, b, ic, tx));
             rail.Children.Add(b);
         }
-
-        var sidePanel = new DockPanel { Width = 412, Background = p.BgSurfaceBrush };
-        var railBorder = new Border { Child = rail, BorderThickness = new Thickness(1, 0, 0, 0), BorderBrush = p.BorderSubtleBrush };
+        var sideDock = new DockPanel();
+        var railScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = rail }; // short windows: the tabs scroll
+        var railBorder = new Border { Child = railScroll, BorderThickness = new Thickness(1, 0, 0, 0), BorderBrush = p.AuroraPillBorderBrush };
         DockPanel.SetDock(railBorder, Dock.Right);
-        sidePanel.Children.Add(railBorder);
-        sidePanel.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel, Padding = new Thickness(14, 12, 14, 16) });
+        sideDock.Children.Add(railBorder);
+        sideDock.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel, Padding = new Thickness(12, 12, 12, 14) });
+        var sidePanel = Ui.GlassPanel(sideDock, radius: 20, shadow: false);
+        sidePanel.Width = 430;
 
-        // Middle Stage + floating preview HUD bar
+        // ---- preview: the picture in a glass card, and under it one line saying what you get ----
+        stage.Margin = new Thickness(14);
         stage.Children.Add(picture); stage.Children.Add(overlay);
         picture.HorizontalAlignment = overlay.HorizontalAlignment = HorizontalAlignment.Center;
         picture.VerticalAlignment = overlay.VerticalAlignment = VerticalAlignment.Center;
@@ -140,34 +157,51 @@ sealed class EditorWindow : Window
             }
             stageDrag = StageDrag.None; dragAnnIndex = -1; overlay.ReleaseMouseCapture();
         };
-
-        var safeToggle = Ui.SvgButton(Icons.Frame, Loc.T("Safe area", "المنطقة الآمنة"), () => { showSafe = !showSafe; Overlay(); }, size: 11.5);
-        var wholeToggle = Ui.SvgButton(Icons.Monitor, Loc.T("Whole screen", "كامل الشاشة"), () => { wholeScreen = !wholeScreen; UpdateView(); }, size: 11.5);
-        var stageHud = new Border
+        var stageCard = new Border
         {
-            CornerRadius = new CornerRadius(11), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 10),
-            Background = p.BgGlassBrush, BorderThickness = new Thickness(1), BorderBrush = p.BorderHighlightBrush,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            Child = Ui.Line(6, safeToggle, wholeToggle)
-        };
-        var stageContainer = new Border
-        {
-            Background = p.BgCanvasBrush, BorderThickness = new Thickness(1), BorderBrush = p.BorderSubtleBrush,
-            CornerRadius = new CornerRadius(14), Margin = new Thickness(16, 0, 0, 8),
-            Child = new Grid { Children = { stage, stageHud } }
+            CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(1),
+            Background = p.IsDark ? Ui.Frozen(0x05, 0x08, 0x10, 0xC8) : Ui.Frozen(0x0F, 0x17, 0x2A, 0x14), BorderBrush = p.AuroraPanelBorderBrush,
+            Child = stage
         };
 
-        // Bottom Transport & Pro Timeline
-        playIcon = Icons.Svg(Icons.Play, 16, Brushes.White);
+        var safeToggle = Ui.CompactTogglePill(Icons.Frame, Loc.T("Safe area", "المنطقة الآمنة"), showSafe, v => { showSafe = v; Overlay(); })
+            .Tip(Loc.T("Where Reels puts its buttons and text", "حيث تضع الريلز أزرارها ونصوصها"));
+        var wholeToggle = Ui.CompactTogglePill(Icons.Monitor, Loc.T("Whole screen", "الشاشة كاملة"), wholeScreen, v => { wholeScreen = v; UpdateView(); })
+            .Tip(Loc.T("Show the whole recording around the frame", "عرض التسجيل كله حول الإطار"));
+        foreach (var t in new[] { safeToggle, wholeToggle }) { t.Height = 32; t.Width = 150; t.Margin = new Thickness(8, 0, 0, 0); }
+        var outIcon = Icons.Svg(Icons.Video, 14, p.IsDark ? p.AccentLightBrush : p.AccentStrongBrush);
+        outIcon.VerticalAlignment = VerticalAlignment.Center;
+        summary.VerticalAlignment = VerticalAlignment.Center; summary.TextTrimming = TextTrimming.CharacterEllipsis; summary.TextWrapping = TextWrapping.NoWrap;
+        var outGrid = new Grid();
+        outGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        outGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        outGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        outGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        outGrid.Children.Add(outIcon.At(0, 0));
+        outGrid.Children.Add(summary.With(t => t.Margin = new Thickness(8, 0, 12, 0)).At(0, 1));
+        outGrid.Children.Add(safeToggle.At(0, 2));
+        outGrid.Children.Add(wholeToggle.At(0, 3));
+        var footer = Ui.GlassPanel(outGrid, radius: 14, padding: new Thickness(14, 6, 8, 6), shadow: false);
+        footer.Margin = new Thickness(0, 8, 0, 0);
+        var stageColumn = new DockPanel();
+        DockPanel.SetDock(footer, Dock.Bottom);
+        stageColumn.Children.Add(footer);
+        stageColumn.Children.Add(stageCard);
+
+        // ---- bottom: play, the editing tools in one group, then the timeline, in one glass card ----
+        playIcon = Icons.Svg(Icons.Play, 18, Brushes.White);
         play = new Button
         {
-            Width = 38, Height = 38, Background = p.AccentBrush, BorderBrush = p.AccentBrush,
-            Cursor = Cursors.Hand, Content = playIcon
+            Style = RoundStyle(), Width = 48, Height = 48, Padding = new Thickness(0),
+            Background = new RadialGradientBrush(p.AccentLight, p.Accent), BorderBrush = p.BrushOf(Colors.White, 0.30),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = p.Accent, BlurRadius = 18, ShadowDepth = 0, Opacity = 0.45 },
+            Cursor = Cursors.Hand, Content = playIcon, VerticalAlignment = VerticalAlignment.Center
         }.Tip(Loc.T("Play / pause (Space)", "تشغيل / إيقاف (Space)"));
-        play.Resources[typeof(Border)] = new Style(typeof(Border)) { Setters = { new Setter(Border.CornerRadiusProperty, new CornerRadius(19)) } };
+        System.Windows.Automation.AutomationProperties.SetName(play, Loc.T("Play", "تشغيل"));
         play.Click += (_, _) => Toggle();
 
-        clock.FlowDirection = FlowDirection.LeftToRight; clock.MinWidth = 142;
+        clock.FlowDirection = FlowDirection.LeftToRight; clock.MinWidth = 150; clock.FontSize = 15; clock.FontWeight = FontWeights.SemiBold;
+        clock.VerticalAlignment = VerticalAlignment.Center;
         speedButton = Ui.Button(null, "1.0x", () =>
         {
             player.PlaybackSpeed = player.PlaybackSpeed switch { < 1.2 => 1.5, < 1.8 => 2.0, _ => 1.0 };
@@ -175,38 +209,60 @@ sealed class EditorWindow : Window
             if (player.Playing) { player.Pause(); player.Play(); }
         }, size: 12).Tip(Loc.T("Preview speed", "سرعة المعاينة"));
 
-        var transport = new DockPanel { Margin = new Thickness(16, 8, 16, 8) };
-        var zoomers = Ui.Line(6,
-            Ui.SvgButton(Icons.ZoomOut, null, () => line.ZoomBy(.7), size: 13).Tip(Loc.T("Zoom timeline out", "تصغير الشريط الزمني")),
-            Ui.SvgButton(Icons.ZoomIn, null, () => line.ZoomBy(1.4), size: 13).Tip(Loc.T("Zoom timeline in (Ctrl + wheel)", "تكبير الشريط الزمني")));
-        DockPanel.SetDock(zoomers, Dock.Right);
-        transport.Children.Add(zoomers);
-
-        transport.Children.Add(Ui.Line(8,
-            play, clock, speedButton,
-            Ui.SvgButton(Icons.Scissors, Loc.T("Split", "تقسيم"), Split, size: 12.5).Tip(Loc.T("Split at playhead (S)", "تقسيم عند الخط الأحمر (S)")),
-            Ui.SvgButton(Icons.Speed, Loc.T("2x Speed", "تسريع 2x"), ToggleSelectedSpeed, size: 12.5),
-            Ui.SvgButton(Icons.BlurDrop, Loc.T("Add Blur", "تمويه جزء"), AddBlurAtPlayhead, size: 12.5),
-            Ui.SvgButton(Icons.Trash, Loc.T("Delete", "حذف"), DeleteSelected, size: 12.5).Tip(Loc.T("Delete selected (Delete)", "حذف الجزء المختار (Delete)")),
-            status));
-
-        var bottom = new Border
+        var tools = Ui.Line(6,
+            Ui.SvgButton(Icons.Scissors, Loc.T("Split", "تقسيم"), Split, size: 12.5).Tip(Loc.T("Split at the playhead (S)", "تقسيم عند الخط الأحمر (S)")),
+            Ui.SvgButton(Icons.Speed, Loc.T("2x speed", "تسريع 2x"), ToggleSelectedSpeed, size: 12.5).Tip(Loc.T("Speed up the selected part", "تسريع الجزء المختار")),
+            Ui.SvgButton(Icons.BlurDrop, Loc.T("Blur", "تمويه"), AddBlurAtPlayhead, size: 12.5).Tip(Loc.T("Hide a part of the picture from here", "إخفاء جزء من الصورة من هنا")),
+            Ui.SvgButton(Icons.Trash, Loc.T("Delete", "حذف"), DeleteSelected, size: 12.5).Tip(Loc.T("Delete the selected part (Delete)", "حذف الجزء المختار (Delete)")));
+        var toolsPill = new Border
         {
-            BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = p.BorderSubtleBrush, Background = p.BgSurfaceBrush,
-            Child = new DockPanel { Children = { transport.With(t => DockPanel.SetDock(t, Dock.Top)), line } }
+            CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 5, 6, 5), BorderThickness = new Thickness(1),
+            Background = p.AuroraPillBrush, BorderBrush = p.AuroraPillBorderBrush, VerticalAlignment = VerticalAlignment.Center,
+            Child = Ui.Line(10, Caption(Loc.T("Edit", "تعديل")), tools)
         };
+        var zoomers = Ui.Line(6,
+            Ui.SvgButton(Icons.ZoomOut, null, () => line.ZoomBy(.7), size: 13).Tip(Loc.T("Zoom the timeline out", "تصغير الشريط الزمني")),
+            Ui.SvgButton(Icons.ZoomIn, null, () => line.ZoomBy(1.4), size: 13).Tip(Loc.T("Zoom the timeline in (Ctrl + wheel)", "تكبير الشريط الزمني (Ctrl + العجلة)")));
+        zoomers.VerticalAlignment = VerticalAlignment.Center;
+        status.VerticalAlignment = VerticalAlignment.Center; status.TextTrimming = TextTrimming.CharacterEllipsis; status.Margin = new Thickness(12, 0, 12, 0);
 
-        var subBorder = new Border { Child = subToolbar, BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = p.BorderSubtleBrush, Background = p.BgSurfaceBrush };
-        var root = new DockPanel();
-        DockPanel.SetDock(subBorder, Dock.Top);
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        DockPanel.SetDock(sidePanel, Dock.Right);
-        root.Children.Add(subBorder);
-        root.Children.Add(bottom);
-        root.Children.Add(sidePanel);
-        root.Children.Add(stageContainer);
+        var transport = new Grid { Margin = new Thickness(4, 0, 4, 10) };
+        transport.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        transport.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        transport.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        transport.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        transport.Children.Add(Ui.Line(10, play, clock, speedButton).With(x => x.VerticalAlignment = VerticalAlignment.Center).At(0, 0));
+        transport.Children.Add(toolsPill.With(t => t.Margin = new Thickness(8, 0, 0, 0)).At(0, 1));
+        transport.Children.Add(status.At(0, 2));
+        transport.Children.Add(zoomers.At(0, 3));
 
-        Content = WindowChromeHelper.WrapChrome(this, root, titleRight, null, true, Close);
+        var lineHolder = new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = line };
+        lineHolder.SizeChanged += (_, e) => lineHolder.Clip = new RectangleGeometry(new Rect(e.NewSize), 12, 12);
+        var bottomStack = new DockPanel();
+        DockPanel.SetDock(transport, Dock.Top);
+        bottomStack.Children.Add(transport);
+        bottomStack.Children.Add(lineHolder);
+        var bottom = Ui.GlassPanel(bottomStack, radius: 20, padding: new Thickness(12, 10, 12, 12), shadow: false);
+
+        // ---- page ----
+        var middle = new Grid();
+        middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+        middle.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        middle.Children.Add(stageColumn.At(0, 0));
+        middle.Children.Add(sidePanel.At(0, 2));
+
+        var root = new Grid { Margin = new Thickness(12, 10, 12, 12) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.Children.Add(topBar.At(0));
+        root.Children.Add(middle.At(2));
+        root.Children.Add(bottom.At(4));
+
+        Content = WindowChromeHelper.WrapChrome(this, root, titleRight, null, true, Close, aurora: true);
 
         player.Frame += () =>
         {
@@ -225,7 +281,7 @@ sealed class EditorWindow : Window
         PreviewKeyDown += Keys_;
         Closing += (_, e) => { if (job == null) return; if (Ui.Ask(this, Loc.T("Captions are still being made. Close anyway?", "ما زال إنشاء الترجمة جاريًا. هل تريد الإغلاق على أي حال؟"))) job.Cancel(); else e.Cancel = true; };
         Closed += (_, _) => { job?.Cancel(); if (voRecording) StopVoiceover(addTrack: false); save.Stop(); Store(); player.Dispose(); };
-        Loaded += (_, _) => { line.Show(Edit); Build(); UpdateView(); LoadWave(); };
+        Loaded += (_, _) => { line.Show(Edit); Build(); UpdateView(); Summary(); LoadWave(); };
     }
 
     // ---- changes ---------------------------------------------------------------------------------------------
@@ -249,8 +305,49 @@ sealed class EditorWindow : Window
         player.Apply(Edit); line.Show(Edit); UpdateView();
         if (topAspectChoices?.Tag is Action<(int, int)> paint) paint((Edit.AspectW, Edit.AspectH));
         if (rebuild) Build();
-        save.Stop(); save.Start(); Clock();
+        save.Stop(); save.Start(); Clock(); Summary();
     }
+
+    /// <summary>The line under the preview: what the export will be (shape, length, zooms, captions, cuts).</summary>
+    private void Summary()
+    {
+        var parts = new List<string>
+        {
+            Loc.T($"MP4 {Edit.AspectW}:{Edit.AspectH}", $"فيديو MP4 بشكل \u2066{Edit.AspectW}:{Edit.AspectH}\u2069"),
+            Loc.T($"{Ui.Time(OutputTimeline.Total(Edit, MainEdits))} long", $"المدة \u2066{Ui.Time(OutputTimeline.Total(Edit, MainEdits))}\u2069")
+        };
+        int cuts = Math.Max(0, Edit.Segments.Count - 1);
+        if (cuts > 0) parts.Add(Loc.T($"{cuts} cut(s)", $"{cuts} قص"));
+        if (Edit.Zooms.Count > 0) parts.Add(Loc.T($"{Edit.Zooms.Count} zoom(s)", $"{Edit.Zooms.Count} تكبير"));
+        if (Edit.Captions.Count > 0) parts.Add(Loc.T("captions", "ترجمة"));
+        if (Edit.Annotations.Count > 0) parts.Add(Loc.T($"{Edit.Annotations.Count} note(s)", $"{Edit.Annotations.Count} تعليق"));
+        bool master = FollowCore.ScreenMaster.IsMaster(project.PathOf(project.ScreenFile));
+        summary.Text = Loc.T("Export: ", "عند التصدير: ") + string.Join(" · ", parts) + (master ? Loc.T(" — from the lossless recording", " — من التسجيل بلا فقد") : "");
+    }
+
+    /// <summary>A small caption beside a group of controls, as on the first screen.</summary>
+    private static TextBlock Caption(string text) => Ui.Text(text, 11.5, dim: true, bold: true).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 10, 0); });
+
+    /// <summary>A round button (play), the same shape as the first screen's Record button.</summary>
+    private static Style RoundStyle() => (Style)System.Windows.Markup.XamlReader.Parse("""
+        <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+          <Setter Property="OverridesDefaultStyle" Value="True"/>
+          <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+            <Grid>
+              <Ellipse x:Name="bg" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5"/>
+              <Ellipse x:Name="hover" Fill="#22FFFFFF" IsHitTestVisible="False" Visibility="Collapsed"/>
+              <Ellipse x:Name="focus" Stroke="#93C5FD" StrokeThickness="2" Margin="-4" IsHitTestVisible="False" Visibility="Collapsed"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.88"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Visibility" Value="Visible"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        """);
 
     private void Store()
     {
@@ -701,10 +798,10 @@ sealed class EditorWindow : Window
         foreach (var (idx, card, icon, lbl) in railTabs)
         {
             bool on = idx == tab;
-            card.Background = on ? p.BrushOf(p.Accent, p.IsDark ? 0.22 : 0.12) : Brushes.Transparent;
-            card.BorderBrush = on ? p.BrushOf(p.Accent, 0.45) : Brushes.Transparent;
-            icon.Stroke = on ? p.AccentBrush : p.TextSecondaryBrush;
-            lbl.Foreground = on ? p.TextPrimaryBrush : p.TextSecondaryBrush;
+            card.Background = on ? p.BrushOf(p.Accent, p.IsDark ? 0.24 : 0.14) : Brushes.Transparent;
+            card.BorderBrush = on ? p.BrushOf(p.AccentLight, 0.65) : Brushes.Transparent;
+            icon.Stroke = on ? (p.IsDark ? p.AccentLightBrush : p.AccentStrongBrush) : p.AuroraMutedBrush;
+            lbl.Foreground = on ? p.AuroraTextBrush : p.AuroraMutedBrush;
             lbl.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
         }
         panel.Content = tab switch { 0 => FramePanel(), 1 => ZoomPanel(), 2 => CutPanel(), 3 => CaptionPanel(), 4 => LookPanel(), 6 => AnnotationPanel(), 7 => IntroOutroPanel(), _ => SoundPanel() };
@@ -715,22 +812,15 @@ sealed class EditorWindow : Window
 
     private UIElement FramePanel()
     {
-        var shapes = new[] { (9, 16), (16, 9), (1, 1), (4, 5), (3, 4), (4, 3), (21, 9) }.ToList();
-        if (!shapes.Contains((Edit.AspectW, Edit.AspectH))) shapes.Add((Edit.AspectW, Edit.AspectH));
+        // 4.0.1: the shape is in the top bar and the preview switches under the preview.
         return Ui.Stack(14,
-            Ui.Card(Loc.T("Shape of the video", "شكل الفيديو"),
-                Ui.Choices(shapes.Select(a => ($"‎{a.Item1}:{a.Item2}", a)), (Edit.AspectW, Edit.AspectH), v => Do(s => (s.AspectW, s.AspectH) = v)),
-                Note(Loc.T("You can export several shapes at once, so this only changes the preview.", "يمكنك تصدير أكثر من شكل دفعة واحدة، فهذا يغيّر المعاينة هنا فقط."))),
             Ui.Card(Loc.T("Camera", "حركة الإطار"),
                 Ui.Row(Loc.T("Frame size", "حجم الإطار"), Ui.Slider(20, 100, Edit.FrameScale * 100, v => $"{v:0}%", v => Do(s => s.FrameScale = v / 100, "scale"), 110)),
                 project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Follow the mouse", "تتبع الفأرة"), Ui.Switch(Edit.Follow, v => Do(s => s.Follow = v))),
                 project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Frame calmness", "هدوء حركة الإطار"), Ui.Slider(CameraRig.MinPanSeconds, CameraRig.MaxPanSeconds, Edit.FramePanSeconds > 0 ? CameraRig.ClampPanSeconds(Edit.FramePanSeconds) : 0.22, v => $"{v:0.00}s", v => Do(s => s.FramePanSeconds = Math.Round(v, 2), "pan"), 110, 0.01)),
                 project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Smoothness", "نعومة الحركة"), Ui.Slider(0.5, 2.0, Math.Clamp(Edit.Smoothness, 0.5, 2.0), v => $"{v:0.0}", v => Do(s => s.Smoothness = v, "smooth"), 110)),
                 project.Events.Cursor.Count == 0 ? null : Ui.Row(Loc.T("Room ahead", "المسافة أمام الفأرة"), Ui.Slider(5, 40, Edit.EdgeMargin * 100, v => $"{v:0}%", v => Do(s => s.EdgeMargin = v / 100, "margin"), 110, 5)),
-                Ui.Row(Loc.T("Lock 1:1 pixels while panning", "تثبيت البكسل 1:1 أثناء التحريك"), Ui.Switch(Edit.CrispPan, v => Do(s => s.CrispPan = v)))),
-            Ui.Card(Loc.T("Preview", "المعاينة"),
-                Ui.Row(Loc.T("Show whole screen", "عرض الشاشة كاملة"), Ui.Switch(wholeScreen, v => { wholeScreen = v; UpdateView(); })),
-                Ui.Row(Loc.T("Reels safe area", "المنطقة الآمنة للريلز"), Ui.Switch(showSafe, v => { showSafe = v; Overlay(); }))));
+                Ui.Row(Loc.T("Lock 1:1 pixels while panning", "تثبيت البكسل 1:1 أثناء التحريك"), Ui.Switch(Edit.CrispPan, v => Do(s => s.CrispPan = v)))));
     }
 
     private UIElement ZoomPanel()
